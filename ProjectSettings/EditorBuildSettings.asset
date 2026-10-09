@@ -5,9 +5,24 @@ EditorBuildSettings:
   m_ObjectHideFlags: 0
   serializedVersion: 2
   m_Scenes:
+  - enabled: 0
+    path: Assets/Escenas/Consola_Inicio.unity
+    guid: 8e31b7eb46e15ab44bbed39bc1ad5ac7
   - enabled: 1
-    path: Assets/Scenes/SampleScene.unity
-    guid: 99c9720ab356a0642a771bea13969a05
+    path: Assets/Escenas/Visor_Inicio.unity
+    guid: dbeb7e3310649214d97f3ef5c18e2e20
+  - enabled: 1
+    path: Assets/Escenas/Entornos/Edificio.unity
+    guid: dd79cdc6b69cbbe42b6913a96256a7a0
+  - enabled: 1
+    path: Assets/Escenas/Entornos/MontanaRusa.unity
+    guid: 63939570cec857a489d329c735aaee93
+  - enabled: 1
+    path: Assets/Escenas/Entornos/Acantilado.unity
+    guid: 32cc04c8b43efda488e84e51212105ae
+  - enabled: 1
+    path: Assets/Escenas/Entornos/ZonaCalma.unity
+    guid: 5590957b55677c94b810a3384ddb7b97
   m_configObjects:
     com.unity.input.settings.actions: {fileID: -944628639613478452, guid: 052faaac586de48259a63d0c4782560b, type: 3}
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 4b0c9197cd0299c4f9c2bdea0f64a653, type: 2}

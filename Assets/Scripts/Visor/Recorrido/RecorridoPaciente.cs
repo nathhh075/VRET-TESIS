@@ -4,6 +4,7 @@ using UnityEngine;
 using UnityEngine.Events;
 using UnityEngine.Serialization;
 using UnityEngine.Splines;
+using VRET;
 
 /// <summary>
 /// Desplaza al paciente (el Camera Rig completo) a lo largo de una SplineContainer.
@@ -17,20 +18,11 @@ using UnityEngine.Splines;
 ///         └ [BuildingBlock] Camera Rig
 ///             └ TrackingSpace → CenterEyeAnchor
 ///
-/// Requiere el paquete com.unity.splines.
+/// Requiere el paquete com.unity.splines. El modo de rotación (ModoRotacion) está en
+/// Scripts/Comun/RutaEntorno.cs porque cada entorno declara el suyo.
 /// </summary>
 public class RecorridoPaciente : MonoBehaviour
 {
-    public enum ModoRotacion
-    {
-        /// <summary>No rota nunca; el paciente gira la cabeza (edificio, acantilado).</summary>
-        SinGiro,
-        /// <summary>Sigue la dirección del recorrido solo en el plano horizontal, con velocidad angular limitada.</summary>
-        GiroHorizontal,
-        /// <summary>Sigue tangente y pendiente de la vía sin retardo (montaña rusa: el carro es hijo del portador).</summary>
-        GiroCompleto
-    }
-
     [Header("Trayectoria")]
     [FormerlySerializedAs("path")]
     [SerializeField] SplineContainer trayectoria;
@@ -93,6 +85,14 @@ public class RecorridoPaciente : MonoBehaviour
     public float Progreso => longitud > 0f ? DistanciaMetros / longitud : 0f;
     public float VelocidadActual => Mathf.Abs(velocidad);
     public bool EnMovimiento => Mathf.Abs(velocidad) > 0.001f;
+    /// <summary>true mientras viaja hacia un destino (false si está pausado o detenido).</summary>
+    public bool Avanzando => avanzando;
+    /// <summary>Hay un destino que Reanudar() puede retomar (es decir, está en pausa).</summary>
+    public bool TieneDestinoPendiente => destinoPendiente;
+    /// <summary>Parada hacia la que viaja, o -1.</summary>
+    public int ParadaDestino => paradaPendiente;
+    /// <summary>Última parada alcanzada, o -1.</summary>
+    public int UltimaParada { get; private set; } = -1;
 
     // Start, OnDestroy, Update y OnDrawGizmosSelected conservan su nombre en inglés:
     // Unity los reconoce y los llama por ese nombre exacto.
@@ -146,6 +146,7 @@ public class RecorridoPaciente : MonoBehaviour
         avanzando = false;
         destinoPendiente = false;
         paradaPendiente = -1;
+        UltimaParada = -1;
         ActualizarTrayectoria();
         AplicarPose(0f, girarDeInmediato: true);
     }
@@ -305,6 +306,7 @@ public class RecorridoPaciente : MonoBehaviour
         {
             int alcanzada = paradaPendiente;
             paradaPendiente = -1;
+            UltimaParada = alcanzada;
             alLlegarAParada.Invoke(alcanzada);
         }
         else if (!cerrada && distancia >= longitud)

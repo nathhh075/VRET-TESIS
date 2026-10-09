@@ -1,0 +1,94 @@
+# Consola del operador y visor — cómo está armado y cómo usarlo
+
+Un solo proyecto, con escenas distintas para el visor (Quest, Android) y la consola (PC, Windows).
+Los entornos son escenas aparte que ambos cargan de forma aditiva, así que la consola muestra
+exactamente lo mismo que ve el paciente.
+
+## Estructura
+
+```
+Assets/Escenas/
+  Entornos/           Edificio, MontanaRusa, Acantilado, ZonaCalma
+                      (geometría, ruta y ParametrosEntorno; sin cámara ni red)
+  Visor_Inicio        Camera Rig + PortadorPaciente + SesionVisor (servidor TCP, baliza, telemetría)
+  Consola_Inicio      Cámara réplica + interfaz + cliente TCP
+
+Assets/Scripts/
+  Comun/    (VRET.Comun)    Protocolo, ConexionTcp, ParametrosEntorno, RutaEntorno, CargadorEntornos
+  Visor/    (VRET.Visor)    ServidorVisor, SesionVisor, VeloVisor, Recorrido/RecorridoPaciente
+  Consola/  (VRET.Consola)  ClienteConsola, CamaraReplica, ConsolaOperador, Datos/, Interfaz/
+```
+
+Cada carpeta es un Assembly Definition: Visor y Consola dependen de Común, pero no entre sí.
+**ParametrosEntorno** (Común) es el componente que aplica altura, barandas y transparencia; corre
+igual en el visor y en la réplica de la consola.
+
+## Cómo viajan los datos
+
+1. El visor anuncia su presencia cada segundo por UDP (puerto **47801**).
+2. La consola escucha, encuentra la IP y se conecta por TCP (puerto **47800**).
+3. La consola envía órdenes (`Comando`): cargar entorno, altura, barandas, transparencia, avanzar, parada, emergencia…
+4. El visor responde 20 veces por segundo con `EstadoVisor`: pose de la cabeza, entorno, parámetros, posición en la ruta y Hz.
+5. La consola carga el mismo entorno, le aplica esos valores con ParametrosEntorno y pone su cámara réplica en la pose de la cabeza.
+   No se transmite video.
+
+Todo está en `Scripts/Comun/Protocolo.cs`. Cada mensaje es una línea de JSON.
+
+## Probar
+
+- **Visor**: abrir `Visor_Inicio` y dar Play con el Quest por Link. Arranca en la zona de calma.
+- **Consola**: abrir `Consola_Inicio` y dar Play. Busca el visor sola; si no lo encuentra, en
+  *Opciones de conexión* se escribe la IP del Quest (Ajustes → Wi-Fi → detalles de la red).
+- Los dos en el mismo PC: compilar uno de los dos (p. ej. la consola para Windows) y correr el otro en el editor.
+- Windows pide permiso de firewall la primera vez que abre la consola: permitir en **redes privadas**.
+
+El visor y la consola tienen que estar en la misma red Wi-Fi.
+
+## Compilar
+
+Con Build Profiles (Unity 6), crear dos perfiles:
+
+| Perfil | Plataforma | Escenas |
+|---|---|---|
+| Visor | Android | `Visor_Inicio` + los 4 entornos |
+| Consola | Windows | `Consola_Inicio` + los 4 entornos |
+
+Sin perfiles: menú **VRET → Escenas del build → Visor (Android)** o **Consola (Windows)** deja la lista de escenas lista.
+
+- En el build de la consola, desactivar OpenXR en *XR Plug-in Management → pestaña PC*. Si quedó activo,
+  la consola igual lo apaga al arrancar, para no tomar el visor.
+- Como dice la guía del equipo: conviene que cada uno tenga su copia del repositorio en una plataforma fija
+  (uno en Android con el visor, otro en Windows con la consola), porque cambiar de plataforma reimporta todo.
+
+## Menú VRET
+
+- **1. Crear entornos de prueba (greybox)**: crea los entornos que falten. No toca los que ya existen.
+- **2. Crear escena del visor**: copia `Scenes/SampleScene` a `Visor_Inicio`, quita la ruta de prueba y agrega SesionVisor.
+- **3. Crear escena de la consola**.
+
+Las escenas ya están creadas; el menú sirve para regenerarlas si se borran.
+
+## Reemplazar un entorno greybox por el modelo final
+
+Mantener en la raíz `Entorno` los componentes **ParametrosEntorno** y **RutaEntorno**, y reasignar:
+
+- **Elevable**: lo que sube con la altura (piso del paciente, balcón, ruta).
+- **Soportes**: objetos de 1 m de alto con el pivote en la base (torre, columnas); se estiran hasta la altura.
+- **Barandas**: los objetos de contención que se prenden y apagan.
+- **Superficies**: el piso bajo el paciente, con material URP/Lit en *Surface Type = Transparent*.
+- **RutaEntorno**: la spline del recorrido, las paradas con nombre y, si hay, el vehículo (carro, polea).
+
+La iluminación se hornea en cada escena de entorno y la usan los dos builds.
+
+## Datos que guarda la consola
+
+En `%USERPROFILE%\AppData\LocalLow\<Company Name>\<Product Name>\Datos\`:
+
+- `pacientes.json`: código, edad, sesiones, peldaño máximo (sin nombres).
+- `Sesiones\<código>_<fecha>.csv`: cada orden, evento y SUDS con su tiempo (separado por `;`).
+
+La jerarquía de 7 peldaños se edita en `Scripts/Consola/Datos/JerarquiaExposicion.cs`.
+
+## Atajo
+
+**Espacio** = pausa de emergencia (detiene al paciente y lo lleva a la zona de calma), salvo mientras se escribe en un campo de texto.

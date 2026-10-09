@@ -1,0 +1,226 @@
+using System.Collections;
+using UnityEngine;
+
+namespace VRET
+{
+    /// <summary>
+    /// Ejecuta en el visor las órdenes de la consola y le devuelve la telemetría.
+    ///
+    ///   • Entornos: los carga con un fundido a negro y deja al paciente al inicio de la ruta.
+    ///   • Parámetros: guarda el valor pedido y lo aplica con ParametrosEntorno (el mismo
+    ///     componente que usa la réplica de la consola). La altura cambia de forma gradual,
+    ///     sin saltos, para no provocar mareo.
+    ///   • Recorrido: reenvía las órdenes a RecorridoPaciente.
+    ///   • Emergencia: detiene al paciente y lo lleva a la zona de calma.
+    /// </summary>
+    [RequireComponent(typeof(ServidorVisor), typeof(CargadorEntornos))]
+    public class SesionVisor : MonoBehaviour
+    {
+        [SerializeField] RecorridoPaciente recorrido;
+        [Tooltip("CenterEyeAnchor del Camera Rig. Si se deja vacío se usa la cámara principal.")]
+        [SerializeField] Transform cabeza;
+        [Tooltip("Entorno con el que arranca la aplicación, antes de que el operador elija un peldaño.")]
+        [SerializeField] string entornoInicial = CatalogoEntornos.ZonaCalma;
+
+        [Header("Comodidad")]
+        [Tooltip("Velocidad máxima de cambio de altura, en m/s.")]
+        [SerializeField, Range(0.2f, 5f)] float velocidadCambioAltura = 1.5f;
+        [SerializeField, Range(0.1f, 2f)] float duracionFundido = 0.5f;
+        [SerializeField, Range(0.05f, 1f)] float duracionFundidoEmergencia = 0.2f;
+
+        ServidorVisor servidor;
+        CargadorEntornos cargador;
+        VeloVisor velo;
+        Coroutine transicion;
+        bool enTransicion;
+        bool emergencia;
+        float proximoEstado;
+        float duracionFotograma = 1f / 72f;
+        readonly EstadoVisor estado = new EstadoVisor();
+
+        // Valores pedidos por el operador. null = usar el valor inicial del entorno.
+        float? alturaPedida;
+        bool? barandasPedidas;
+        float? transparenciaPedida;
+
+        void Awake()
+        {
+            servidor = GetComponent<ServidorVisor>();
+            cargador = GetComponent<CargadorEntornos>();
+            if (recorrido == null) recorrido = FindAnyObjectByType<RecorridoPaciente>();
+            if (cabeza == null && Camera.main != null) cabeza = Camera.main.transform;
+            if (cabeza != null) velo = VeloVisor.Crear(cabeza);
+
+            servidor.alRecibirComando += Ejecutar;
+            cargador.alCambiarEntorno += AlCambiarEntorno;
+        }
+
+        void Start()
+        {
+            if (!string.IsNullOrEmpty(entornoInicial)) CambiarEntorno(entornoInicial, duracionFundido);
+        }
+
+        void OnDestroy()
+        {
+            if (servidor != null) servidor.alRecibirComando -= Ejecutar;
+            if (cargador != null) cargador.alCambiarEntorno -= AlCambiarEntorno;
+        }
+
+        void Ejecutar(Comando comando)
+        {
+            switch (comando.accion)
+            {
+                case Accion.CargarEntorno:
+                    emergencia = false;
+                    CambiarEntorno(comando.texto, duracionFundido);
+                    break;
+                case Accion.Altura: alturaPedida = comando.valor; break;
+                case Accion.Barandas: barandasPedidas = comando.activo; break;
+                case Accion.Transparencia: transparenciaPedida = comando.valor; break;
+                case Accion.Emergencia: ActivarEmergencia(); break;
+                default: EjecutarRecorrido(comando); break;
+            }
+        }
+
+        void EjecutarRecorrido(Comando comando)
+        {
+            if (recorrido == null) return;
+            if (comando.accion == Accion.Velocidad) { recorrido.FijarVelocidadCrucero(comando.valor); return; }
+            if (comando.accion == Accion.Calibrar) { recorrido.Calibrar(); return; }
+            if (enTransicion) return;   // la ruta todavía es la del entorno anterior
+
+            switch (comando.accion)
+            {
+                case Accion.Avanzar: recorrido.Avanzar(); break;
+                case Accion.Pausar: recorrido.Pausar(); break;
+                case Accion.Reanudar: recorrido.Reanudar(); break;
+                case Accion.IrAParada: recorrido.IrAParada(comando.indice); break;
+                case Accion.Regresar: recorrido.RegresarAlInicio(); break;
+            }
+        }
+
+        void ActivarEmergencia()
+        {
+            if (recorrido != null) recorrido.DetenerEmergencia();
+            emergencia = true;
+            CambiarEntorno(CatalogoEntornos.ZonaCalma, duracionFundidoEmergencia);
+        }
+
+        void CambiarEntorno(string escena, float fundido)
+        {
+            // Cada entorno arranca con sus propios valores hasta que el operador pida otros.
+            alturaPedida = null;
+            barandasPedidas = null;
+            transparenciaPedida = null;
+            if (transicion != null) StopCoroutine(transicion);
+            transicion = StartCoroutine(Transicion(escena, fundido));
+        }
+
+        IEnumerator Transicion(string escena, float fundido)
+        {
+            enTransicion = true;
+            if (velo != null) yield return velo.Fundir(1f, fundido);
+            if (recorrido != null) recorrido.DetenerEmergencia();
+
+            bool mismaEscena = escena == cargador.EscenaActual;
+            cargador.Cargar(escena);
+            yield return null;
+            while (cargador.Cargando) yield return null;
+            // Si el entorno no cambió (otro peldaño del mismo entorno), igual se vuelve al inicio de la ruta.
+            if (mismaEscena) AlCambiarEntorno(escena);
+
+            // Con la vista todavía en negro, los valores pedidos se aplican sin transición.
+            AplicarPedidos(instantaneo: true);
+            if (velo != null) yield return velo.Fundir(0f, fundido);
+            enTransicion = false;
+            transicion = null;
+        }
+
+        void AlCambiarEntorno(string escena)
+        {
+            var ruta = cargador.Ruta;
+            if (recorrido == null || ruta == null || ruta.Trayectoria == null) return;
+            recorrido.CambiarTrayectoria(ruta.Trayectoria, ruta.ParadasMetros(), ruta.Modo);
+            recorrido.FijarVelocidadCrucero(ruta.VelocidadSugerida);
+        }
+
+        void Update()
+        {
+            if (!enTransicion) AplicarPedidos(instantaneo: false);
+
+            var ruta = cargador.Ruta;
+            if (ruta != null && recorrido != null) ruta.UbicarVehiculo(recorrido.DistanciaMetros);
+
+            duracionFotograma = Mathf.Lerp(duracionFotograma, Time.unscaledDeltaTime, 0.05f);
+
+            if (servidor.ConsolaConectada && Time.unscaledTime >= proximoEstado)
+            {
+                proximoEstado = Time.unscaledTime + 1f / Protocolo.EstadosPorSegundo;
+                LlenarEstado();
+                servidor.Enviar(estado);
+            }
+        }
+
+        void AplicarPedidos(bool instantaneo)
+        {
+            var parametros = cargador.Parametros;
+            if (parametros == null) return;
+
+            if (barandasPedidas.HasValue && parametros.Barandas != barandasPedidas.Value)
+                parametros.FijarBarandas(barandasPedidas.Value);
+
+            if (transparenciaPedida.HasValue && !Mathf.Approximately(parametros.Transparencia, transparenciaPedida.Value))
+                parametros.FijarTransparencia(transparenciaPedida.Value);
+
+            if (alturaPedida.HasValue && parametros.PermiteAltura)
+            {
+                float objetivo = Mathf.Clamp(alturaPedida.Value, parametros.AlturaMinima, parametros.AlturaMaxima);
+                if (!Mathf.Approximately(parametros.Altura, objetivo))
+                {
+                    float nueva = instantaneo
+                        ? objetivo
+                        : Mathf.MoveTowards(parametros.Altura, objetivo, velocidadCambioAltura * Time.deltaTime);
+                    parametros.FijarAltura(nueva);
+                }
+            }
+        }
+
+        void LlenarEstado()
+        {
+            var parametros = cargador.Parametros;
+            estado.nombreVisor = servidor.NombreVisor;
+            estado.entorno = cargador.EscenaActual;
+            estado.cargando = enTransicion;
+            estado.emergencia = emergencia;
+
+            if (cabeza != null)
+            {
+                estado.cabezaPosicion = cabeza.position;
+                estado.cabezaRotacion = cabeza.rotation;
+            }
+
+            estado.altura = parametros != null ? parametros.Altura : 0f;
+            estado.barandas = parametros != null && parametros.Barandas;
+            estado.transparencia = parametros != null ? parametros.Transparencia : 0f;
+
+            if (recorrido != null)
+            {
+                estado.movimiento = recorrido.Avanzando ? EstadoMovimiento.Avanzando
+                    : recorrido.TieneDestinoPendiente ? EstadoMovimiento.Pausado
+                    : EstadoMovimiento.Detenido;
+                estado.distancia = recorrido.DistanciaMetros;
+                estado.longitud = recorrido.LongitudMetros;
+                estado.velocidad = recorrido.VelocidadActual;
+                estado.velocidadCrucero = recorrido.VelocidadCrucero;
+                estado.ultimaParada = recorrido.UltimaParada;
+                estado.paradaDestino = recorrido.ParadaDestino;
+            }
+            else
+            {
+                estado.movimiento = EstadoMovimiento.Detenido;
+            }
+
+            estado.hz = duracionFotograma > 0f ? 1f / duracionFotograma : 0f;
+        }
+    }
+}

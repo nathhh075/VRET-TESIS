@@ -1,0 +1,362 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+using UnityEngine.XR.Management;
+
+namespace VRET
+{
+    /// <summary>
+    /// Punto de entrada de la consola del operador (escena Consola_Inicio).
+    ///
+    /// Une las piezas: el cliente de red (ClienteConsola), el cargador de entornos y la cámara
+    /// réplica, y arma la interfaz con UI Toolkit (Consola.uss). Cada vez que llega telemetría
+    /// del visor, carga el mismo entorno, le aplica los mismos parámetros con ParametrosEntorno
+    /// y pone la cámara réplica en la pose de la cabeza del paciente.
+    /// </summary>
+    [RequireComponent(typeof(UIDocument), typeof(ClienteConsola), typeof(CargadorEntornos))]
+    public class ConsolaOperador : MonoBehaviour
+    {
+        public enum Vista { Sesion, Pacientes, Registro }
+
+        [SerializeField] StyleSheet estilos;
+        [SerializeField] CamaraReplica camaraReplica;
+
+        VisualElement contenido;
+        PilaAlertas alertas;
+        PantallaSesion pantallaSesion;
+        PantallaPacientes pantallaPacientes;
+        PantallaRegistro pantallaRegistro;
+        readonly Dictionary<Vista, VisualElement> itemsNav = new Dictionary<Vista, VisualElement>();
+        Vista vistaActual = Vista.Sesion;
+
+        // Barra lateral
+        EstadoVisorUI estadoLateral;
+        Label detalleVisor;
+        VisualElement panelConexion, listaVisores;
+        TextField campoIp;
+
+        string entornoPedido = "";
+        int ultimaParadaVista = -1;
+        bool emergenciaVista;
+        float proximoRefresco;
+
+        public ClienteConsola Cliente { get; private set; }
+        public CargadorEntornos Cargador { get; private set; }
+        public CamaraReplica Camara => camaraReplica;
+        public AlmacenPacientes Pacientes { get; private set; }
+        public RegistroSesion Sesion { get; private set; }
+        public Paciente PacienteActual { get; private set; }
+        public int PeldanoActual { get; private set; } = -1;
+        public HashSet<int> PeldanosVisitados { get; } = new HashSet<int>();
+
+        public string CarpetaDatos => Path.Combine(Application.persistentDataPath, "Datos");
+        public string CarpetaSesiones => Path.Combine(CarpetaDatos, "Sesiones");
+
+        void Awake()
+        {
+            ApagarXR();
+            Cliente = GetComponent<ClienteConsola>();
+            Cargador = GetComponent<CargadorEntornos>();
+            Pacientes = new AlmacenPacientes(CarpetaDatos);
+
+            Cliente.alRecibirEstado += AlRecibirEstado;
+            Cliente.alConectar += () =>
+            {
+                Avisar(TipoAlerta.Exito, "Visor conectado", Cliente.DireccionVisor);
+                Anotar(RegistroSesion.TipoConexion, "Visor conectado (" + Cliente.DireccionVisor + ")");
+            };
+            Cliente.alDesconectar += () =>
+            {
+                Avisar(TipoAlerta.Error, "Se perdió la conexión con el visor", "La consola intentará reconectarse sola.");
+                Anotar(RegistroSesion.TipoConexion, "Conexión perdida con el visor");
+                if (camaraReplica != null) camaraReplica.Activar(false);
+            };
+        }
+
+        // La interfaz se arma en Start: en OnEnable el UIDocument todavía puede no tener su raíz.
+        void Start()
+        {
+            var raiz = GetComponent<UIDocument>().rootVisualElement;
+            if (estilos != null) raiz.styleSheets.Add(estilos);
+            else Debug.LogWarning("[VRET] Falta asignar Consola.uss en ConsolaOperador.");
+
+            var consola = Ui.Caja("consola");
+            consola.Add(CrearBarraLateral());
+
+            contenido = Ui.Caja("contenido");
+            pantallaSesion = new PantallaSesion(this);
+            pantallaPacientes = new PantallaPacientes(this);
+            pantallaRegistro = new PantallaRegistro(this);
+            contenido.Add(pantallaSesion.Raiz);
+            contenido.Add(pantallaPacientes.Raiz);
+            contenido.Add(pantallaRegistro.Raiz);
+            alertas = new PilaAlertas();
+            contenido.Add(alertas);
+            consola.Add(contenido);
+
+            raiz.Add(consola);
+            MostrarVista(Vista.Sesion);
+            Refrescar();
+        }
+
+        VisualElement CrearBarraLateral()
+        {
+            var barra = Ui.Caja("barra-lateral");
+
+            var marca = Ui.Caja("marca");
+            marca.Add(Ui.Texto("VRET", "marca__titulo"));
+            marca.Add(Ui.Texto("Consola del operador", "marca__subtitulo"));
+            barra.Add(marca);
+
+            var nav = Ui.Caja("nav");
+            nav.Add(ItemNav(Vista.Sesion, "Sesión"));
+            nav.Add(ItemNav(Vista.Pacientes, "Pacientes"));
+            nav.Add(ItemNav(Vista.Registro, "Registro"));
+            barra.Add(nav);
+            barra.Add(Ui.Espaciador());
+
+            var visor = Ui.Caja("lateral__visor");
+            visor.Add(Ui.Texto("VISOR", "lateral__seccion"));
+            estadoLateral = new EstadoVisorUI();
+            visor.Add(estadoLateral);
+            detalleVisor = Ui.Texto("", "lateral__detalle");
+            visor.Add(detalleVisor);
+
+            panelConexion = Ui.Caja("conexion");
+            listaVisores = Ui.Caja("conexion__lista");
+            panelConexion.Add(listaVisores);
+            campoIp = Ui.Campo("IP del visor", panelConexion);
+            var acciones = Ui.Caja("fila", "conexion__acciones");
+            acciones.Add(Ui.Boton("Conectar", EstiloBoton.Primario, () => Cliente.Conectar(campoIp.value), pequeno: true));
+            acciones.Add(Ui.Boton("Desconectar", EstiloBoton.Fantasma, () => Cliente.Desconectar(), pequeno: true));
+            panelConexion.Add(acciones);
+            Ui.Mostrar(panelConexion, false);
+            visor.Add(panelConexion);
+
+            visor.Add(Ui.Boton("Opciones de conexión", EstiloBoton.Fantasma, () =>
+                Ui.Mostrar(panelConexion, panelConexion.style.display == DisplayStyle.None), pequeno: true));
+            barra.Add(visor);
+            return barra;
+        }
+
+        VisualElement ItemNav(Vista vista, string texto)
+        {
+            var item = Ui.Caja("item-nav");
+            item.Add(Ui.Caja("item-nav__barra"));
+            item.Add(Ui.Texto(texto, "item-nav__texto"));
+            item.RegisterCallback<ClickEvent>(_ => MostrarVista(vista));
+            itemsNav[vista] = item;
+            return item;
+        }
+
+        public void MostrarVista(Vista vista)
+        {
+            vistaActual = vista;
+            foreach (var par in itemsNav) par.Value.EnableInClassList("item-nav--activo", par.Key == vista);
+            Ui.Mostrar(pantallaSesion.Raiz, vista == Vista.Sesion);
+            Ui.Mostrar(pantallaPacientes.Raiz, vista == Vista.Pacientes);
+            Ui.Mostrar(pantallaRegistro.Raiz, vista == Vista.Registro);
+            if (vista == Vista.Pacientes) pantallaPacientes.Reconstruir();
+            Refrescar();
+        }
+
+        // ─────────────── Acciones del operador ───────────────
+
+        /// <summary>
+        /// Envía un comando al visor. Si se indica tipo y detalle, además lo anota en el registro
+        /// de la sesión. Devuelve false (y avisa) si el visor no está conectado.
+        /// </summary>
+        public bool Ordenar(Comando comando, string tipoRegistro = null, string detalle = null)
+        {
+            if (!Cliente.Enviar(comando))
+            {
+                Avisar(TipoAlerta.Advertencia, "El visor no está conectado", "La orden no se envió.");
+                return false;
+            }
+            if (tipoRegistro != null) Anotar(tipoRegistro, detalle);
+            return true;
+        }
+
+        public void Anotar(string tipo, string detalle, int suds = -1)
+        {
+            if (Sesion != null && Sesion.Activa) Sesion.Anotar(tipo, detalle, suds);
+        }
+
+        public void IrAPeldano(int indice)
+        {
+            var peldano = JerarquiaExposicion.Peldanos[indice];
+            if (!Ordenar(new Comando(Accion.CargarEntorno) { texto = peldano.entorno })) return;
+            Ordenar(new Comando(Accion.Altura) { valor = peldano.altura });
+            Ordenar(new Comando(Accion.Barandas) { activo = peldano.barandas });
+            Ordenar(new Comando(Accion.Transparencia) { valor = peldano.transparencia });
+
+            PeldanoActual = indice;
+            PeldanosVisitados.Add(indice);
+            if (Sesion != null && Sesion.Activa) Sesion.AnotarPeldano(indice + 1);
+            Anotar(RegistroSesion.TipoEntorno, "Peldaño " + (indice + 1) + ": " + peldano.Nombre + " · " + peldano.Detalle.ToLowerInvariant());
+        }
+
+        public void Emergencia()
+        {
+            if (!Ordenar(new Comando(Accion.Emergencia))) return;
+            PeldanoActual = -1;
+            Anotar(RegistroSesion.TipoEmergencia, "Pausa de emergencia: paciente llevado a la zona de calma");
+            Avisar(TipoAlerta.Advertencia, "Pausa de emergencia activa",
+                "El paciente está detenido en la zona de calma. Elija un peldaño para continuar.", 8f);
+        }
+
+        public void RegistrarSuds(int valor)
+        {
+            if (Sesion == null || !Sesion.Activa)
+            {
+                Avisar(TipoAlerta.Advertencia, "No hay una sesión en curso", "Inicie una sesión para registrar el SUDS.");
+                return;
+            }
+            string lugar = Cliente.UltimoEstado != null ? CatalogoEntornos.NombreVisible(Cliente.UltimoEstado.entorno) : "sin visor";
+            Sesion.Anotar(RegistroSesion.TipoSuds, "SUDS " + valor + " (" + lugar + (PeldanoActual >= 0 ? ", peldaño " + (PeldanoActual + 1) : "") + ")", valor);
+            Avisar(TipoAlerta.Info, "SUDS registrado", valor + " a los " + RegistroSesion.FormatoTiempo(Sesion.Segundos), 3f);
+        }
+
+        /// <summary>Empieza una sesión nueva. paciente = null para una sesión de prueba.</summary>
+        public void IniciarSesion(Paciente paciente)
+        {
+            if (Sesion != null && Sesion.Activa) FinalizarSesion();
+            PacienteActual = paciente;
+            Sesion = new RegistroSesion(paciente?.codigo);
+            PeldanoActual = -1;
+            PeldanosVisitados.Clear();
+            if (Cliente.Conectado) Anotar(RegistroSesion.TipoConexion, "Visor conectado (" + Cliente.DireccionVisor + ")");
+            MostrarVista(Vista.Sesion);
+            Avisar(TipoAlerta.Info, "Sesión iniciada", paciente != null ? paciente.codigo : "Sesión de prueba");
+        }
+
+        public void FinalizarSesion()
+        {
+            if (Sesion == null || !Sesion.Activa) return;
+            Sesion.Finalizar();
+            string ruta = Sesion.GuardarCsv(CarpetaSesiones);
+
+            if (PacienteActual != null)
+            {
+                PacienteActual.sesiones++;
+                PacienteActual.peldanoMaximo = Math.Max(PacienteActual.peldanoMaximo, Sesion.PeldanoMaximo);
+                PacienteActual.ultimaSesion = DateTime.Now.ToString("o");
+                Pacientes.Guardar();
+            }
+            Avisar(TipoAlerta.Exito, "Sesión guardada", ruta, 8f);
+            MostrarVista(Vista.Registro);
+        }
+
+        public void Avisar(TipoAlerta tipo, string titulo, string mensaje, float segundos = 5f) =>
+            alertas?.Mostrar(tipo, titulo, mensaje, segundos);
+
+        // ─────────────── Telemetría ───────────────
+
+        void AlRecibirEstado(EstadoVisor estado)
+        {
+            string entorno = estado.entorno ?? "";
+            if (entorno != entornoPedido)
+            {
+                entornoPedido = entorno;
+                Cargador.Cargar(entorno);
+                ultimaParadaVista = -1;
+            }
+
+            bool mismoEntorno = !Cargador.Cargando && Cargador.EscenaActual == entorno && entorno.Length > 0;
+            if (mismoEntorno)
+            {
+                // El mismo componente que en el visor, con los valores que el visor confirma.
+                if (Cargador.Parametros != null) Cargador.Parametros.Aplicar(estado.altura, estado.barandas, estado.transparencia);
+                if (Cargador.Ruta != null) Cargador.Ruta.UbicarVehiculo(estado.distancia);
+            }
+
+            if (camaraReplica != null)
+            {
+                camaraReplica.FijarPose(estado.cabezaPosicion, estado.cabezaRotacion);
+                camaraReplica.Activar(mismoEntorno);
+            }
+
+            // Eventos del visor que quedan en el registro.
+            if (estado.ultimaParada != ultimaParadaVista)
+            {
+                if (estado.ultimaParada >= 0 && Cargador.Ruta != null && mismoEntorno)
+                    Anotar(RegistroSesion.TipoRecorrido, "Llegó a " + Cargador.Ruta.NombreParada(estado.ultimaParada));
+                ultimaParadaVista = estado.ultimaParada;
+            }
+            if (estado.emergencia != emergenciaVista)
+            {
+                emergenciaVista = estado.emergencia;
+                if (!estado.emergencia) Anotar(RegistroSesion.TipoEmergencia, "Fin de la pausa de emergencia");
+            }
+        }
+
+        // ─────────────── Cada fotograma ───────────────
+
+        void Update()
+        {
+            var teclado = Keyboard.current;
+            if (teclado != null && teclado.spaceKey.wasPressedThisFrame && !EscribiendoTexto()) Emergencia();
+
+            if (Time.unscaledTime >= proximoRefresco)
+            {
+                proximoRefresco = Time.unscaledTime + 1f / 15f;
+                Refrescar();
+            }
+        }
+
+        void Refrescar()
+        {
+            if (contenido == null) return;
+            estadoLateral.Fijar(Cliente);
+            var estado = Cliente.UltimoEstado;
+            detalleVisor.text = Cliente.Conectado
+                ? (estado != null ? estado.nombreVisor + " · " : "") + Cliente.DireccionVisor
+                : !string.IsNullOrEmpty(Cliente.UltimoError) ? Cliente.UltimoError
+                : "Encienda el visor en la misma red Wi-Fi.";
+
+            if (panelConexion.style.display != DisplayStyle.None) RefrescarListaVisores();
+
+            if (vistaActual == Vista.Sesion) pantallaSesion.Refrescar();
+            else if (vistaActual == Vista.Registro) pantallaRegistro.Refrescar();
+        }
+
+        void RefrescarListaVisores()
+        {
+            var visores = Cliente.VisoresEncontrados();
+            listaVisores.Clear();
+            if (visores.Count == 0)
+            {
+                listaVisores.Add(Ui.Texto("No se ven visores en la red.", "lateral__detalle"));
+                return;
+            }
+            foreach (var visor in visores)
+            {
+                string direccion = visor.direccion;
+                listaVisores.Add(Ui.Boton(visor.nombre + " · " + direccion, EstiloBoton.Secundario,
+                    () => Cliente.Conectar(direccion), pequeno: true));
+            }
+        }
+
+        bool EscribiendoTexto()
+        {
+            var enfocado = contenido?.panel?.focusController?.focusedElement as VisualElement;
+            return enfocado != null && (enfocado is TextField || enfocado.GetFirstAncestorOfType<TextField>() != null);
+        }
+
+        /// <summary>
+        /// La consola nunca debe tomar el visor: si XR arrancó (porque el build de PC lo tiene
+        /// activo para probar con Link), se apaga al abrir la consola.
+        /// </summary>
+        static void ApagarXR()
+        {
+            var xr = XRGeneralSettings.Instance;
+            if (xr == null || xr.Manager == null || !xr.Manager.isInitializationComplete) return;
+            xr.Manager.StopSubsystems();
+            xr.Manager.DeinitializeLoader();
+            Debug.Log("[VRET] XR apagado en la consola.");
+        }
+    }
+}
