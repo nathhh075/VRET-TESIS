@@ -40,7 +40,7 @@ namespace VRET
 
     /// <summary>
     /// Jerarquía de 7 peldaños, de menor a mayor intensidad, construida con los tres entornos
-    /// (edificio → montaña rusa → acantilado). Los valores son un punto de partida para la
+    /// (edificio → rueda de la fortuna → acantilado). Los valores son un punto de partida para la
     /// calibración con profesionales; se cambian aquí.
     /// </summary>
     public static class JerarquiaExposicion
@@ -51,8 +51,8 @@ namespace VRET
             new Peldano(CatalogoEntornos.Edificio,    "Piso 4 · 12 m",         12f, true,  0f),
             new Peldano(CatalogoEntornos.Edificio,    "Piso 4 · 12 m",         12f, false, 0f),
             new Peldano(CatalogoEntornos.Edificio,    "Piso 8 · 24 m",         24f, false, 0.8f),
-            new Peldano(CatalogoEntornos.MontanaRusa, "Montaña rusa · 15 m",   15f, true,  0f),
-            new Peldano(CatalogoEntornos.MontanaRusa, "Montaña rusa · 30 m",   30f, false, 0f),
+            new Peldano(CatalogoEntornos.RuedaFortuna, "Rueda de la fortuna · 15 m", 15f, true,  0f),
+            new Peldano(CatalogoEntornos.RuedaFortuna, "Rueda de la fortuna · 30 m", 30f, false, 0f),
             new Peldano(CatalogoEntornos.Acantilado,  "Acantilado · 40 m",     40f, false, 0f),
         };
     }

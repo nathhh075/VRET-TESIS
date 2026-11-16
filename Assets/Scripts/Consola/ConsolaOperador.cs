@@ -15,6 +15,10 @@ namespace VRET
     /// réplica, y arma la interfaz con UI Toolkit (Consola.uss). Cada vez que llega telemetría
     /// del visor, carga el mismo entorno, le aplica los mismos parámetros con ParametrosEntorno
     /// y pone la cámara réplica en la pose de la cabeza del paciente.
+    ///
+    /// Diseño de Figma: barra superior flotante (menú hamburguesa, acciones y pausa de
+    /// emergencia), estado del visor en un pop-up abajo a la izquierda, y las pantallas
+    /// a pantalla completa debajo.
     /// </summary>
     [RequireComponent(typeof(UIDocument), typeof(ClienteConsola), typeof(CargadorEntornos))]
     public class ConsolaOperador : MonoBehaviour
@@ -24,18 +28,19 @@ namespace VRET
         [SerializeField] StyleSheet estilos;
         [SerializeField] CamaraReplica camaraReplica;
 
-        VisualElement contenido;
+        VisualElement raizConsola, contenido, zonaSesion, velo, menu, estadoPopup, panelConexion, listaVisores;
         PilaAlertas alertas;
         PantallaSesion pantallaSesion;
         PantallaPacientes pantallaPacientes;
         PantallaRegistro pantallaRegistro;
         readonly Dictionary<Vista, VisualElement> itemsNav = new Dictionary<Vista, VisualElement>();
         Vista vistaActual = Vista.Sesion;
+        bool menuAbierto;
 
-        // Barra lateral
-        EstadoVisorUI estadoLateral;
+        // Barra superior y estado del visor
+        Label marcaSubtitulo;
+        EstadoVisorUI estadoVisor;
         Label detalleVisor;
-        VisualElement panelConexion, listaVisores;
         TextField campoIp;
 
         string entornoPedido = "";
@@ -83,47 +88,87 @@ namespace VRET
             if (estilos != null) raiz.styleSheets.Add(estilos);
             else Debug.LogWarning("[VRET] Falta asignar Consola.uss en ConsolaOperador.");
 
-            var consola = Ui.Caja("consola");
-            consola.Add(CrearBarraLateral());
-
+            // Capas, de abajo hacia arriba: pantallas, estado del visor, velo del menú, barra superior, menú, alertas.
+            raizConsola = Ui.Caja("consola");
             contenido = Ui.Caja("contenido");
+            var barra = CrearBarraSuperior();   // antes de las pantallas: ellas agregan sus acciones
             pantallaSesion = new PantallaSesion(this);
             pantallaPacientes = new PantallaPacientes(this);
             pantallaRegistro = new PantallaRegistro(this);
             contenido.Add(pantallaSesion.Raiz);
             contenido.Add(pantallaPacientes.Raiz);
             contenido.Add(pantallaRegistro.Raiz);
-            alertas = new PilaAlertas();
-            contenido.Add(alertas);
-            consola.Add(contenido);
+            raizConsola.Add(contenido);
 
-            raiz.Add(consola);
+            raizConsola.Add(CrearEstadoVisor());
+            velo = Ui.Caja("menu-velo");
+            velo.RegisterCallback<ClickEvent>(_ => CerrarMenu());
+            Ui.Mostrar(velo, false);
+            raizConsola.Add(velo);
+            raizConsola.Add(barra);
+            menu = CrearMenu();
+            raizConsola.Add(menu);
+            alertas = new PilaAlertas();
+            raizConsola.Add(alertas);
+
+            raiz.Add(raizConsola);
             MostrarVista(Vista.Sesion);
             Refrescar();
         }
 
-        VisualElement CrearBarraLateral()
+        /// <summary>Barra superior flotante: menú hamburguesa, marca, acciones de sesión y pausa de emergencia.</summary>
+        VisualElement CrearBarraSuperior()
         {
-            var barra = Ui.Caja("barra-lateral");
+            var barra = Ui.Caja("barra-superior");
+
+            var hamburguesa = new Button(AlternarMenu) { focusable = false };
+            hamburguesa.AddToClassList("hamburguesa");
+            for (int i = 0; i < 3; i++) hamburguesa.Add(Ui.Caja("hamburguesa__linea"));
+            barra.Add(hamburguesa);
 
             var marca = Ui.Caja("marca");
             marca.Add(Ui.Texto("VRET", "marca__titulo"));
-            marca.Add(Ui.Texto("Consola del operador", "marca__subtitulo"));
+            marcaSubtitulo = Ui.Texto("", "marca__subtitulo");
+            marca.Add(marcaSubtitulo);
             barra.Add(marca);
 
-            var nav = Ui.Caja("nav");
-            nav.Add(ItemNav(Vista.Sesion, "Sesión"));
-            nav.Add(ItemNav(Vista.Pacientes, "Pacientes"));
-            nav.Add(ItemNav(Vista.Registro, "Registro"));
-            barra.Add(nav);
+            zonaSesion = Ui.Caja("barra-superior__sesion", "solo-sesion");
+            barra.Add(zonaSesion);
             barra.Add(Ui.Espaciador());
 
-            var visor = Ui.Caja("lateral__visor");
-            visor.Add(Ui.Texto("VISOR", "lateral__seccion"));
-            estadoLateral = new EstadoVisorUI();
-            visor.Add(estadoLateral);
+            var emergencia = new Button(Emergencia) { focusable = false };
+            emergencia.AddToClassList("emergencia");
+            emergencia.Add(Ui.IconoPausa("emergencia__icono"));
+            emergencia.Add(Ui.Texto("Pausa de emergencia", "emergencia__texto"));
+            emergencia.Add(Ui.Texto("ESPACIO", "emergencia__tecla"));
+            barra.Add(emergencia);
+            return barra;
+        }
+
+        /// <summary>Las acciones de sesión van en la barra superior; solo se ven en la pantalla Sesión.</summary>
+        public void AgregarAccionesSesion(params VisualElement[] elementos)
+        {
+            foreach (var elemento in elementos) zonaSesion.Add(elemento);
+        }
+
+        /// <summary>Estado del visor (botón amarillo, abajo a la izquierda) y su pop-up con la conexión.</summary>
+        VisualElement CrearEstadoVisor()
+        {
+            var zona = Ui.Caja("estado-visor-zona");
+
+            estadoPopup = Ui.Caja("estado-popup");
+            var cabecera = Ui.Caja("estado-popup__cabecera");
+            cabecera.Add(Ui.Texto("Estado del visor", "estado-popup__titulo"));
+            cabecera.Add(Ui.Espaciador());
+            var cerrar = new Button(() => Ui.Mostrar(estadoPopup, false)) { text = "×", focusable = false };
+            cerrar.AddToClassList("estado-popup__cerrar");
+            cabecera.Add(cerrar);
+            estadoPopup.Add(cabecera);
+
             detalleVisor = Ui.Texto("", "lateral__detalle");
-            visor.Add(detalleVisor);
+            estadoPopup.Add(detalleVisor);
+            estadoPopup.Add(Ui.Boton("Opciones de conexión", EstiloBoton.Secundario, () =>
+                Ui.Mostrar(panelConexion, panelConexion.style.display == DisplayStyle.None), pequeno: true));
 
             panelConexion = Ui.Caja("conexion");
             listaVisores = Ui.Caja("conexion__lista");
@@ -134,34 +179,77 @@ namespace VRET
             acciones.Add(Ui.Boton("Desconectar", EstiloBoton.Fantasma, () => Cliente.Desconectar(), pequeno: true));
             panelConexion.Add(acciones);
             Ui.Mostrar(panelConexion, false);
-            visor.Add(panelConexion);
+            estadoPopup.Add(panelConexion);
 
-            visor.Add(Ui.Boton("Opciones de conexión", EstiloBoton.Fantasma, () =>
-                Ui.Mostrar(panelConexion, panelConexion.style.display == DisplayStyle.None), pequeno: true));
-            barra.Add(visor);
-            return barra;
+            Ui.Mostrar(estadoPopup, false);
+            zona.Add(estadoPopup);
+
+            estadoVisor = new EstadoVisorUI();
+            estadoVisor.RegisterCallback<ClickEvent>(_ => Ui.Mostrar(estadoPopup, estadoPopup.style.display == DisplayStyle.None));
+            zona.Add(estadoVisor);
+            return zona;
+        }
+
+        /// <summary>Menú hamburguesa: Sesión, Pacientes y Registro.</summary>
+        VisualElement CrearMenu()
+        {
+            var lista = Ui.Caja("menu-nav");
+            lista.Add(ItemNav(Vista.Sesion, "Sesión"));
+            lista.Add(ItemNav(Vista.Pacientes, "Pacientes"));
+            lista.Add(ItemNav(Vista.Registro, "Registro"));
+            Ui.Mostrar(lista, false);
+            return lista;
         }
 
         VisualElement ItemNav(Vista vista, string texto)
         {
             var item = Ui.Caja("item-nav");
-            item.Add(Ui.Caja("item-nav__barra"));
             item.Add(Ui.Texto(texto, "item-nav__texto"));
             item.RegisterCallback<ClickEvent>(_ => MostrarVista(vista));
             itemsNav[vista] = item;
             return item;
         }
 
+        void AlternarMenu()
+        {
+            if (menuAbierto) CerrarMenu();
+            else AbrirMenu();
+        }
+
+        void AbrirMenu()
+        {
+            menuAbierto = true;
+            Ui.Mostrar(menu, true);
+            Ui.Mostrar(velo, true);
+        }
+
+        void CerrarMenu()
+        {
+            menuAbierto = false;
+            Ui.Mostrar(menu, false);
+            Ui.Mostrar(velo, false);
+        }
+
         public void MostrarVista(Vista vista)
         {
             vistaActual = vista;
             foreach (var par in itemsNav) par.Value.EnableInClassList("item-nav--activo", par.Key == vista);
+            raizConsola.EnableInClassList("consola--sesion", vista == Vista.Sesion);
+            marcaSubtitulo.text = "Consola del operador · " + NombreVista(vista);
             Ui.Mostrar(pantallaSesion.Raiz, vista == Vista.Sesion);
             Ui.Mostrar(pantallaPacientes.Raiz, vista == Vista.Pacientes);
             Ui.Mostrar(pantallaRegistro.Raiz, vista == Vista.Registro);
             if (vista == Vista.Pacientes) pantallaPacientes.Reconstruir();
+            CerrarMenu();
             Refrescar();
         }
+
+        static string NombreVista(Vista vista) => vista switch
+        {
+            Vista.Pacientes => "Pacientes",
+            Vista.Registro => "Registro",
+            _ => "Sesión"
+        };
 
         // ─────────────── Acciones del operador ───────────────
 
@@ -310,7 +398,7 @@ namespace VRET
         void Refrescar()
         {
             if (contenido == null) return;
-            estadoLateral.Fijar(Cliente);
+            estadoVisor.Fijar(Cliente);
             var estado = Cliente.UltimoEstado;
             detalleVisor.text = Cliente.Conectado
                 ? (estado != null ? estado.nombreVisor + " · " : "") + Cliente.DireccionVisor

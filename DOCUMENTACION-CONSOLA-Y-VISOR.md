@@ -39,7 +39,7 @@ El sistema tiene dos programas que salen del **mismo proyecto de Unity**:
 | Quién lo usa | El paciente (solo observa) | El operador (controla todo) |
 | Qué hace | Muestra el entorno, mueve al paciente por la ruta, aplica los parámetros | Elige peldaños, ajusta parámetros, ve la vista espejo, registra SUDS y la sesión |
 
-Los **entornos** (Edificio, Montaña rusa, Acantilado y Zona de calma) son escenas aparte. Las dos
+Los **entornos** (Edificio, Rueda de la fortuna, Acantilado y Zona de calma) son escenas aparte. Las dos
 escenas de inicio los cargan de forma **aditiva**, así que los dos programas tienen exactamente la
 misma geometría.
 
@@ -70,7 +70,7 @@ Assets/
 │  ├─ Consola_Inicio.unity        Cámaras + objeto "Consola" con la interfaz
 │  └─ Entornos/
 │     ├─ Edificio.unity           Nivel 1: balcón de un edificio
-│     ├─ MontanaRusa.unity        Nivel 2: montaña rusa elevada
+│     ├─ RuedaFortuna.unity         Nivel 2: rueda de la fortuna en un parque
 │     ├─ Acantilado.unity         Nivel 3: tirolesa entre acantilados
 │     ├─ ZonaCalma.unity          Inicio de la sesión y destino de la emergencia
 │     └─ Materiales/              Materiales greybox y la malla de la vía
@@ -229,7 +229,7 @@ Datos del recorrido de cada entorno:
 - `Trayectoria`: la `SplineContainer` por la que se mueve el paciente.
 - `Paradas`: lista de nombre + metros desde el inicio (p. ej. *Puerta del balcón*, *Cima*).
 - `Modo` (`ModoRotacion`): `SinGiro` (el paciente gira la cabeza), `GiroHorizontal` o `GiroCompleto`
-  (sigue la pendiente de la vía, para la montaña rusa).
+  (sigue la pendiente de la vía; la rueda usa `SinGiro` y la góndola cuelga derecha por `VehiculoNivelado`).
 - `VelocidadSugerida`: velocidad al cargar el entorno.
 - `Vehiculo` (opcional): el carro o la polea. `UbicarVehiculo(distancia)` lo pone sobre la ruta con
   el horizonte nivelado. Lo llaman el visor (con la distancia real) y la consola (con la distancia
@@ -239,8 +239,8 @@ El enum `ModoRotacion` vive aquí (antes estaba dentro de `RecorridoPaciente`) p
 declara el suyo.
 
 ### `CatalogoEntornos.cs`
-Nombres de las escenas de entorno (`Edificio`, `MontanaRusa`, `Acantilado`, `ZonaCalma`), su
-carpeta y su nombre visible en la interfaz ("Montaña rusa", "Zona de calma"…).
+Nombres de las escenas de entorno (`Edificio`, `RuedaFortuna`, `Acantilado`, `ZonaCalma`), su
+carpeta y su nombre visible en la interfaz ("Rueda de la fortuna", "Zona de calma"…).
 
 ### `CargadorEntornos.cs`
 Carga la escena de entorno pedida en modo aditivo y descarga la anterior; solo hay una a la vez.
@@ -349,8 +349,8 @@ Los 7 peldaños por defecto. Cada `Peldano` es un entorno con valores concretos:
 | 2 | Edificio | Piso 4 · 12 m | 12 m | Sí | Opaco |
 | 3 | Edificio | Piso 4 · 12 m | 12 m | No | Opaco |
 | 4 | Edificio | Piso 8 · 24 m | 24 m | No | Vidrio (80 %) |
-| 5 | Montaña rusa | Montaña rusa · 15 m | 15 m | Sí | Opaco |
-| 6 | Montaña rusa | Montaña rusa · 30 m | 30 m | No | Opaco |
+| 5 | Rueda de la fortuna | Rueda de la fortuna · 15 m | 15 m | Sí | Opaco |
+| 6 | Rueda de la fortuna | Rueda de la fortuna · 30 m | 30 m | No | Opaco |
 | 7 | Acantilado | Acantilado · 40 m | 40 m | No | Opaco |
 
 Son un punto de partida para calibrar con los profesionales; se cambian en este archivo.
@@ -452,7 +452,7 @@ No tienen cámara ni red.
 | Entorno | Altura (mín–máx, inicial) | Elevable / Soportes | Barandas | Superficie | Ruta | Paradas | Modo | Vehículo |
 |---|---|---|---|---|---|---|---|---|
 | **Edificio** | 0–40 m, 12 m | `Planta` (habitación + balcón) / `Torre` | Barandas del balcón | Piso del balcón | 6 m recta | Interior · Puerta del balcón · Borde del balcón | Sin giro, 0,6 m/s | — |
-| **Montaña rusa** | 5–40 m, 15 m | `Estructura` (vía, andén, carro) / columnas | Laterales y barra del carro | Piso del carro | Circuito cerrado de ~130 m | Estación · Cima · Caída | Giro completo, 3 m/s | Carro |
+| **Rueda de la fortuna** | 14–40 m, 15 m (eje) | `Rueda` (aro, radios, góndolas) / eje y dos patas | Barra de seguridad de la góndola | Piso de la góndola | Circunferencia de 12 m de radio (~75 m) | Embarque · Cima · Descenso | Sin giro (góndola nivelada), 1,2 m/s | Góndola del paciente |
 | **Acantilado** | 15–80 m, 40 m | `Cumbre` (plataformas, cable, ruta) / los dos acantilados | Barandas de la plataforma | Plataforma de salida | 68,6 m bajo el cable | Plataforma · Borde del acantilado · Mitad de la tirolesa · Otro lado | Sin giro, 1,2 m/s | Polea y arnés |
 | **Zona de calma** | fija en 0 | — | — | — | 1,5 m | Zona de calma | Sin giro, 0,5 m/s | — |
 
@@ -460,8 +460,8 @@ Detalles:
 - **Edificio:** ciudad alrededor (calle con líneas, árboles, autos, edificios, horizonte); la torre
   se estira con la altura y la planta del paciente sube encima. El balcón sobresale de la fachada,
   así que con el piso transparente se ve la calle debajo.
-- **Montaña rusa:** la vía (rieles, durmientes y viga) es **una sola malla combinada** generada a
-  partir de la spline, para que cueste una sola llamada de dibujo.
+- **Rueda de la fortuna:** el aro son 48 segmentos y la góndola del paciente recorre el círculo. El eje
+  y las patas se estiran con la altura, y la góndola cuelga derecha mientras se mueve.
 - **Acantilado:** la plataforma sobresale 3 m del borde; desde allí el paciente cruza colgado del
   cable hasta el otro acantilado.
 - Los objetos que no se mueven (ciudad, parque, paisaje) están marcados como estáticos para el
@@ -544,7 +544,7 @@ No se hizo ningún commit.
    consola y se corrieron a la vez. La consola encontró sola al visor por la baliza UDP, se conectó
    por TCP y, controlada por un script de prueba (que **no** está en el proyecto), recorrió:
    peldaño 2 → mover al borde del balcón → SUDS 55 → peldaño 4 (24 m, vidrio) → subir la altura a
-   34 m (se vio el cambio gradual) → montaña rusa avanzando → acantilado hacia la mitad de la
+   34 m (se vio el cambio gradual) → rueda de la fortuna avanzando → acantilado hacia la mitad de la
    tirolesa → emergencia → pantalla Pacientes → finalizar sesión (CSV guardado) → Registro.
    Se revisaron capturas de cada paso.
 

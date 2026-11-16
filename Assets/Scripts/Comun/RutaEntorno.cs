@@ -39,8 +39,10 @@ namespace VRET
         [SerializeField] ModoRotacion modoRotacion = ModoRotacion.SinGiro;
         [Tooltip("Velocidad de crucero al cargar el entorno, en m/s.")]
         [SerializeField, Range(0.1f, 10f)] float velocidadSugerida = 1f;
-        [Tooltip("Opcional: objeto que viaja con el paciente (carro de la montaña rusa, polea de la tirolesa).")]
+        [Tooltip("Opcional: objeto que viaja con el paciente (góndola de la rueda, polea de la tirolesa).")]
         [SerializeField] Transform vehiculo;
+        [Tooltip("Si es verdadero, el vehículo solo cambia de posición y conserva su orientación (la góndola de la rueda cuelga derecha).")]
+        [SerializeField] bool vehiculoNivelado;
 
         float largo = -1f;   // la longitud no cambia al subir o bajar el entorno: se calcula una vez
 
@@ -73,7 +75,7 @@ namespace VRET
 
             Vector3 frente = (Vector3)tangente;
             vehiculo.position = (Vector3)posicion;
-            if (frente.sqrMagnitude > 1e-6f && Mathf.Abs(Vector3.Dot(frente.normalized, Vector3.up)) < 0.99f)
+            if (!vehiculoNivelado && frente.sqrMagnitude > 1e-6f && Mathf.Abs(Vector3.Dot(frente.normalized, Vector3.up)) < 0.99f)
                 vehiculo.rotation = Quaternion.LookRotation(frente.normalized, Vector3.up);
         }
 

@@ -13,7 +13,7 @@ using VRET;
 /// <summary>
 /// Menú de editor VRET → arma la estructura de escenas del proyecto:
 ///
-///   Assets/Escenas/Entornos/  Edificio, MontanaRusa, Acantilado, ZonaCalma
+///   Assets/Escenas/Entornos/  Edificio, RuedaFortuna, Acantilado, ZonaCalma
 ///                             (geometría greybox, ruta y ParametrosEntorno; sin cámara ni red)
 ///   Assets/Escenas/Visor_Inicio.unity     Camera Rig + servidor + sesión del visor
 ///   Assets/Escenas/Consola_Inicio.unity   cámara réplica + interfaz + cliente
@@ -92,7 +92,7 @@ public static class ConstructorVRET
 
         var creados = new List<string>();
         CrearSiFalta(CatalogoEntornos.Edificio, ConstruirEdificio, creados);
-        CrearSiFalta(CatalogoEntornos.MontanaRusa, ConstruirMontanaRusa, creados);
+        CrearSiFalta(CatalogoEntornos.RuedaFortuna, ConstruirRuedaFortuna, creados);
         CrearSiFalta(CatalogoEntornos.Acantilado, ConstruirAcantilado, creados);
         CrearSiFalta(CatalogoEntornos.ZonaCalma, ConstruirZonaCalma, creados);
         AssetDatabase.SaveAssets();
@@ -225,76 +225,88 @@ public static class ConstructorVRET
         ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 0.6f, null,
             ("Interior", 0), ("Puerta del balcón", 1), ("Borde del balcón", 2));
     }
-
-    // Segundo nivel: montaña rusa elevada sobre un parque. Toda la estructura sube con la altura.
-    static void ConstruirMontanaRusa(Transform raiz)
+    // Segundo nivel: rueda de la fortuna en un parque. El eje sube con la altura (con la estructura y
+    // la góndola del paciente); el paciente recorre el aro, sentado en una góndola que siempre cuelga derecha.
+    static void ConstruirRuedaFortuna(Transform raiz)
     {
+        const float radio = 12f;     // radio del aro, en metros
+        const int nudos = 8;         // puntos de la ruta: uno cada 45°, el 0 abajo, sentido antihorario
+
         var pasto = Mat("Pasto", Hex("#9CC59A"));
         var camino = Mat("Camino", Hex("#D9CBB0"));
         var copa = Mat("Árbol", Hex("#7FA68A"));
         var tronco = Mat("Tronco", Hex("#7A6552"));
         var acero = Mat("Estructura de acero", Hex("#E2E5E8"));
-        var via = Mat("Vía", Hex("#C8372D"));
-        var plataforma = Mat("Plataforma", Hex("#B7BEC6"));
+        var aro = Mat("Aro de la rueda", Hex("#F2C14E"));
+        var radios = Mat("Radios de la rueda", Hex("#B7BEC6"));
+        var gondola = Mat("Góndolas", Hex("#E9675A"));
         var carro = Mat("Carro", Hex("#2F6FB0"));
         var baranda = Mat("Baranda", Hex("#3C4650"));
-        var pisoCarro = Mat("Piso del carro (transparente)", Hex("#C3CDD6"), transparente: true);
+        var pisoGondola = Mat("Piso del carro (transparente)", Hex("#C3CDD6"), transparente: true);
 
+        // Parque (no se mueve)
         var parque = Grupo("Parque", raiz, Vector3.zero);
         Plano("Suelo", parque, Vector3.zero, 40f, pasto);
-        Bloque("Sendero", parque, new Vector3(14f, 0.02f, 18f), new Vector3(4f, 0.04f, 90f), camino);
+        Bloque("Sendero", parque, new Vector3(0f, 0.02f, -22f), new Vector3(4f, 0.04f, 40f), camino);
         var azar = new System.Random(3);
         for (int i = 0; i < 26; i++)
         {
             float angulo = (float)(azar.NextDouble() * math.PI * 2);
-            float radio = 45f + (float)azar.NextDouble() * 50f;
-            var centro = new Vector3(14f + math.cos(angulo) * radio, 0f, 18f + math.sin(angulo) * radio);
+            float distancia = 42f + (float)azar.NextDouble() * 50f;
+            var centro = new Vector3(math.cos(angulo) * distancia, 0f, math.sin(angulo) * distancia);
             Bloque("Tronco", parque, centro + Vector3.up * 1.2f, new Vector3(0.4f, 2.4f, 0.4f), tronco);
             Bloque("Copa", parque, centro + Vector3.up * 3.6f, Vector3.one * (3f + (float)azar.NextDouble() * 2f), copa, PrimitiveType.Sphere);
         }
         MarcarEstatico(parque);
 
-        var estructura = Grupo("Estructura", raiz, new Vector3(0f, 15f, 0f));
-        var puntos = new[]
+        // Soportes: eje central y dos patas. Se estiran hasta la altura del eje (ParametrosEntorno).
+        var soportes = new[]
         {
-            new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 12f), new Vector3(0f, 7f, 26f), new Vector3(6f, 11f, 36f),
-            new Vector3(18f, 6f, 41f), new Vector3(28f, 0.5f, 33f), new Vector3(30f, 3f, 16f), new Vector3(24f, 0.5f, 3f),
-            new Vector3(12f, 0f, -5f)
+            Soporte("Eje soporte", raiz, Vector3.zero, new Vector2(1.6f, 1.6f), acero),
+            Soporte("Pata izquierda", raiz, new Vector3(-7f, 0f, 0f), new Vector2(1.2f, 1.2f), acero),
+            Soporte("Pata derecha", raiz, new Vector3(7f, 0f, 0f), new Vector2(1.2f, 1.2f), acero)
         };
-        var ruta = Ruta("Ruta", estructura, true, puntos);
-        var mallaVia = MallaVia(ruta.Spline);
-        var objetoVia = new GameObject("Vía");
-        objetoVia.transform.SetParent(estructura, false);
-        objetoVia.AddComponent<MeshFilter>().sharedMesh = mallaVia;
-        objetoVia.AddComponent<MeshRenderer>().sharedMaterial = via;
 
-        Bloque("Andén", estructura, new Vector3(-2.2f, -0.3f, 4f), new Vector3(2.4f, 0.3f, 12f), plataforma);
-
-        // Columnas: tramo inferior (se estira con la altura) + tramo superior hasta la vía.
-        var soportes = new List<Transform>();
-        foreach (var punto in puntos)
+        // Rueda: todo lo que sube con la altura. El origen del grupo es el eje.
+        var rueda = Grupo("Rueda", raiz, new Vector3(0f, 15f, 0f));
+        var puntos = new Vector3[nudos];
+        for (int i = 0; i < nudos; i++)
         {
-            soportes.Add(Soporte("Columna", raiz, new Vector3(punto.x, 0f, punto.z), new Vector2(0.45f, 0.45f), acero));
-            float tramo = punto.y - 0.55f;
-            if (tramo > 0.1f)
-                Bloque("Columna superior", estructura, new Vector3(punto.x, tramo / 2f, punto.z), new Vector3(0.45f, tramo, 0.45f), acero);
+            float angulo = i * Mathf.PI * 2f / nudos;
+            puntos[i] = new Vector3(radio * Mathf.Sin(angulo), -radio * Mathf.Cos(angulo), 0f);
         }
 
-        // Carro que acompaña al paciente
-        var vehiculo = Grupo("Carro", estructura, Vector3.zero);
-        var piso = Bloque("Piso del carro", vehiculo, new Vector3(0f, -0.05f, 0f), new Vector3(1.3f, 0.1f, 1.9f), pisoCarro);
-        Bloque("Frente", vehiculo, new Vector3(0f, 0.35f, 0.95f), new Vector3(1.3f, 0.7f, 0.08f), carro);
-        Bloque("Respaldo", vehiculo, new Vector3(0f, 0.45f, -0.95f), new Vector3(1.3f, 0.9f, 0.08f), carro);
-        var barandas = Grupo("Barandas", vehiculo, Vector3.zero);
-        Bloque("Lateral izquierdo", barandas, new Vector3(-0.65f, 0.3f, 0f), new Vector3(0.06f, 0.6f, 1.9f), carro);
-        Bloque("Lateral derecho", barandas, new Vector3(0.65f, 0.3f, 0f), new Vector3(0.06f, 0.6f, 1.9f), carro);
-        Bloque("Barra de seguridad", barandas, new Vector3(0f, 0.75f, 0.45f), new Vector3(1.2f, 0.06f, 0.06f), baranda);
+        var aroPadre = Grupo("Aro", rueda, Vector3.zero);
+        const int segmentos = 48;
+        for (int i = 0; i < segmentos; i++)
+        {
+            float a0 = i * Mathf.PI * 2f / segmentos, a1 = (i + 1) * Mathf.PI * 2f / segmentos;
+            Vector3 p0 = new Vector3(radio * Mathf.Sin(a0), -radio * Mathf.Cos(a0), 0f);
+            Vector3 p1 = new Vector3(radio * Mathf.Sin(a1), -radio * Mathf.Cos(a1), 0f);
+            Segmento("Aro", aroPadre, p0, p1, 0.35f, aro);
+        }
+
+        var radiosPadre = Grupo("Radios", rueda, Vector3.zero);
+        foreach (var punto in puntos) Segmento("Radio", radiosPadre, Vector3.zero, punto, 0.15f, radios);
+        Bloque("Eje", rueda, Vector3.zero, Vector3.one * 2.2f, acero, PrimitiveType.Sphere);
+
+        // Góndola del paciente (se mueve sobre la ruta) y góndolas fijas en los demás puntos.
+        var vehiculo = Gondola("Góndola del paciente", rueda, puntos[0], carro, pisoGondola, baranda);
+        for (int i = 1; i < nudos; i++)
+            Gondola("Góndola", rueda, puntos[i], gondola, gondola, baranda);
+
+        var ruta = Ruta("Ruta", rueda, true, puntos);
 
         var entorno = raiz.gameObject;
-        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Montaña rusa", estructura, soportes.ToArray(),
-            5f, 40f, 15f, new[] { barandas.gameObject }, new Renderer[] { piso.GetComponent<Renderer>() });
-        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.GiroCompleto, 3f, vehiculo,
-            ("Estación", 0), ("Cima", 3), ("Caída", 5));
+        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Rueda de la fortuna", rueda, soportes,
+            14f, 40f, 15f, new[] { vehiculo.Find("Barandas").gameObject }, new Renderer[] { vehiculo.Find("Piso").GetComponent<Renderer>() });
+        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 1.2f, vehiculo,
+            ("Embarque", 0), ("Cima", 4), ("Descenso", 6));
+
+        // La góndola no gira con la ruta: solo cambia de posición.
+        var datosRuta = new SerializedObject(entorno.GetComponent<RutaEntorno>());
+        datosRuta.FindProperty("vehiculoNivelado").boolValue = true;
+        datosRuta.ApplyModifiedPropertiesWithoutUndo();
     }
 
     // Tercer nivel: tirolesa entre dos acantilados, sin estructuras de contención en el trayecto.
@@ -640,6 +652,30 @@ public static class ConstructorVRET
         var pivote = Grupo(nombre, padre, basePosicion);
         Bloque(nombre + " (malla)", pivote, new Vector3(0f, 0.5f, 0f), new Vector3(huella.x, 1f, huella.y), material);
         return pivote;
+    }
+
+    /// <summary>Segmento recto entre dos puntos (rieles, radios): un cubo alargado orientado hacia el destino.</summary>
+    static GameObject Segmento(string nombre, Transform padre, Vector3 desde, Vector3 hasta, float grosor, Material material)
+    {
+        Vector3 direccion = hasta - desde;
+        var objeto = Bloque(nombre, padre, (desde + hasta) / 2f, new Vector3(grosor, grosor, direccion.magnitude + 0.02f), material);
+        objeto.transform.localRotation = Quaternion.LookRotation(direccion.normalized, Vector3.forward);
+        return objeto;
+    }
+
+    /// <summary>Góndola colgada de un punto del aro: piso, paredes y techo, y un grupo "Barandas" con la barra de seguridad.</summary>
+    static Transform Gondola(string nombre, Transform padre, Vector3 origen, Material pared, Material piso, Material baranda)
+    {
+        var g = Grupo(nombre, padre, origen);
+        Bloque("Piso", g, new Vector3(0f, -1.45f, 0f), new Vector3(1.4f, 0.08f, 1.4f), piso);
+        Bloque("Frente", g, new Vector3(0f, -0.95f, 0.68f), new Vector3(1.4f, 0.9f, 0.08f), pared);
+        Bloque("Respaldo", g, new Vector3(0f, -0.95f, -0.68f), new Vector3(1.4f, 0.9f, 0.08f), pared);
+        Bloque("Lateral izquierdo", g, new Vector3(-0.68f, -0.95f, 0f), new Vector3(0.08f, 0.9f, 1.4f), pared);
+        Bloque("Lateral derecho", g, new Vector3(0.68f, -0.95f, 0f), new Vector3(0.08f, 0.9f, 1.4f), pared);
+        Bloque("Techo", g, new Vector3(0f, -0.45f, 0f), new Vector3(1.6f, 0.08f, 1.6f), baranda);
+        var barandas = Grupo("Barandas", g, Vector3.zero);
+        Bloque("Barra de seguridad", barandas, new Vector3(0f, -0.6f, 0.62f), new Vector3(1.3f, 0.06f, 0.06f), baranda);
+        return g;
     }
 
     static void MarcarEstatico(Transform grupo)

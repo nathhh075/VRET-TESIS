@@ -8,7 +8,7 @@ exactamente lo mismo que ve el paciente.
 
 ```
 Assets/Escenas/
-  Entornos/           Edificio, MontanaRusa, Acantilado, ZonaCalma
+  Entornos/           Edificio, RuedaFortuna, Acantilado, ZonaCalma
                       (geometría, ruta y ParametrosEntorno; sin cámara ni red)
   Visor_Inicio        Camera Rig + PortadorPaciente + SesionVisor (servidor TCP, baliza, telemetría)
   Consola_Inicio      Cámara réplica + interfaz + cliente TCP

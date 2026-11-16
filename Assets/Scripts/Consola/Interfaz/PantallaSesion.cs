@@ -6,9 +6,11 @@ using UnityEngine.UIElements;
 namespace VRET
 {
     /// <summary>
-    /// Pantalla principal del operador durante la sesión:
-    ///   izquierda — vista espejo del paciente y recorrido (puntos, avanzar/pausar, velocidad);
-    ///   derecha   — jerarquía de exposición (peldaños), ajuste fino de parámetros y SUDS.
+    /// Pantalla principal del operador durante la sesión (diseño de Figma):
+    ///   · el visor del paciente ocupa toda la pantalla;
+    ///   · la barra superior (ConsolaOperador) lleva las acciones de sesión;
+    ///   · un panel plegable a la derecha reúne recorrido, ajuste fino y jerarquía de exposición;
+    ///   · el malestar (SUDS) es otra tarjeta plegable, abajo a la derecha.
     /// </summary>
     public class PantallaSesion
     {
@@ -17,33 +19,33 @@ namespace VRET
         readonly ConsolaOperador consola;
         public readonly VisualElement Raiz;
 
-        // Encabezado
-        Label titulo, subtitulo, cronometro;
-        EstadoVisorUI estadoVisor;
-        Button finalizar;
+        // Barra superior (acciones de la sesión)
+        Label cronometro;
+        Button elegirPaciente, sesionPrueba, finalizar;
         VisualElement avisoSinSesion;
 
         // Vista espejo
         Image imagen;
-        VisualElement sinSenal;
+        VisualElement sinSenal, pastillaVivo;
         Label pastillaDerecha, pastillaCarga;
 
-        // Recorrido
-        Label tituloRecorrido, distanciaTexto;
+        // Panel de control: recorrido, ajuste fino y jerarquía
+        Colapsable panel;
+        Label distanciaTexto;
         VisualElement progresoRelleno, puntos;
         Button botonAvanzar, botonPausa, botonRegresar;
         Deslizante velocidad;
         readonly List<VisualElement> tarjetasPunto = new List<VisualElement>();
         float[] metrosParadas = new float[0];
 
-        // Jerarquía y ajustes
         readonly List<VisualElement> filasPeldano = new List<VisualElement>();
         Deslizante altura, transparencia;
         Interruptor barandas;
         Label notaAjustes;
         ParametrosEntorno rangoDe;   // entorno cuyo rango de altura muestra el deslizante
 
-        // SUDS
+        // Malestar (SUDS)
+        Colapsable suds;
         readonly List<Button> fichasSuds = new List<Button>();
         int sudsSeleccionado = -1;
         Label ultimoSuds;
@@ -57,61 +59,39 @@ namespace VRET
         {
             this.consola = consola;
             Raiz = Ui.Caja("pantalla", "pantalla--sesion");
-            Raiz.Add(CrearEncabezado());
+
+            CrearAccionesSesion();
+            Raiz.Add(CrearVistaEspejo());
 
             avisoSinSesion = CrearAvisoSinSesion();
             Raiz.Add(avisoSinSesion);
 
-            // Izquierda: lo que se observa (vista espejo) y, debajo, recorrido y SUDS.
-            // Derecha: lo que se decide (peldaño y ajuste fino).
-            var cuerpo = Ui.Caja("sesion__cuerpo");
-            var izquierda = Ui.Caja("sesion__izquierda");
-            izquierda.Add(CrearVistaEspejo());
-            var inferior = Ui.Caja("sesion__inferior");
-            inferior.Add(CrearRecorrido());
-            inferior.Add(CrearSuds());
-            izquierda.Add(inferior);
-            cuerpo.Add(izquierda);
+            panel = new Colapsable("Recorrido · Sin entorno", null, true, "panel-control");
+            var cuerpo = new ScrollView(ScrollViewMode.Vertical);
+            cuerpo.AddToClassList("panel-control__cuerpo");
+            cuerpo.Add(CrearSeccionRecorrido());
+            cuerpo.Add(CrearSeccionAjustes());
+            cuerpo.Add(CrearSeccionJerarquia());
+            panel.Cuerpo.Add(cuerpo);
+            Raiz.Add(panel);
 
-            var derecha = new ScrollView(ScrollViewMode.Vertical);
-            derecha.AddToClassList("sesion__derecha");
-            derecha.Add(CrearJerarquia());
-            derecha.Add(CrearAjustes());
-            cuerpo.Add(derecha);
-            Raiz.Add(cuerpo);
+            suds = new Colapsable("Malestar (SUDS)", null, false, "suds-card");
+            suds.Cuerpo.Add(CrearContenidoSuds());
+            Raiz.Add(suds);
 
             consola.Cargador.alCambiarEntorno += _ => ReconstruirPuntos();
         }
 
         // ─────────────── Construcción ───────────────
 
-        VisualElement CrearEncabezado()
+        /// <summary>Cronómetro y botones de sesión: van en la barra superior, solo en esta pantalla.</summary>
+        void CrearAccionesSesion()
         {
-            var encabezado = Ui.Caja("encabezado");
-            var textos = Ui.Caja("encabezado__textos");
-            titulo = Ui.Texto("Sesión", "encabezado__titulo");
-            subtitulo = Ui.Texto("", "encabezado__subtitulo");
-            textos.Add(titulo);
-            textos.Add(subtitulo);
-            encabezado.Add(textos);
-
-            cronometro = Ui.Texto("00:00", "cronometro");
-            encabezado.Add(cronometro);
-            encabezado.Add(Ui.Espaciador());
-
-            estadoVisor = new EstadoVisorUI();
-            encabezado.Add(estadoVisor);
-
+            cronometro = Ui.Texto("", "cronometro");
+            elegirPaciente = Ui.Boton("Elegir paciente", EstiloBoton.Primario, () => consola.MostrarVista(ConsolaOperador.Vista.Pacientes));
+            sesionPrueba = Ui.Boton("Sesión de prueba", EstiloBoton.Secundario, () => consola.IniciarSesion(null));
             finalizar = Ui.Boton("Finalizar sesión", EstiloBoton.Secundario, consola.FinalizarSesion);
-            encabezado.Add(finalizar);
-
-            var emergencia = new Button(consola.Emergencia) { focusable = false };
-            emergencia.AddToClassList("emergencia");
-            emergencia.Add(Ui.IconoPausa("emergencia__icono"));
-            emergencia.Add(Ui.Texto("Pausa de emergencia", "emergencia__texto"));
-            emergencia.Add(Ui.Texto("ESPACIO", "emergencia__tecla"));
-            encabezado.Add(emergencia);
-            return encabezado;
+            consola.AgregarAccionesSesion(cronometro, elegirPaciente, sesionPrueba, finalizar);
         }
 
         VisualElement CrearAvisoSinSesion()
@@ -119,10 +99,6 @@ namespace VRET
             var aviso = new Alerta(TipoAlerta.Info, "No hay una sesión en curso",
                 "Puede controlar el visor, pero las acciones no quedan registradas hasta que inicie una sesión.");
             aviso.AddToClassList("sesion__aviso");
-            var acciones = Ui.Caja("alerta__acciones");
-            acciones.Add(Ui.Boton("Elegir paciente", EstiloBoton.Primario, () => consola.MostrarVista(ConsolaOperador.Vista.Pacientes), pequeno: true));
-            acciones.Add(Ui.Boton("Sesión de prueba", EstiloBoton.Secundario, () => consola.IniciarSesion(null), pequeno: true));
-            aviso.Add(acciones);
             return aviso;
         }
 
@@ -134,42 +110,40 @@ namespace VRET
             vista.Add(imagen);
 
             sinSenal = Ui.Caja("vista__sin-senal");
-            var icono = Ui.Caja("vista__icono-sin-senal");
-            icono.Add(Ui.Caja("vista__icono-tachado"));
-            sinSenal.Add(icono);
+            sinSenal.Add(Ui.Caja("vista__icono-sin-senal"));
             sinSenal.Add(Ui.Texto("Sin señal del visor", "vista__sin-senal-titulo"));
             sinSenal.Add(Ui.Texto("Encienda el visor en la misma red Wi-Fi. La consola lo encuentra sola.", "vista__sin-senal-texto"));
             vista.Add(sinSenal);
 
-            var izquierda = Ui.Texto("Vista del paciente · en vivo", "vista__pastilla", "vista__pastilla--izquierda");
-            pastillaDerecha = Ui.Texto("— Hz", "vista__pastilla", "vista__pastilla--derecha");
-            pastillaCarga = Ui.Texto("Cambiando de entorno…", "vista__pastilla", "vista__pastilla--centro");
-            vista.Add(izquierda);
-            vista.Add(pastillaDerecha);
-            vista.Add(pastillaCarga);
+            var pie = Ui.Caja("vista__pie");
+            pastillaVivo = Ui.Caja("vista__pastilla-vivo");
+            pastillaVivo.Add(Ui.Texto("Vista del paciente · en vivo", "vista__texto"));
+            pastillaDerecha = Ui.Texto("— Hz", "vista__texto", "vista__texto--suave");
+            pastillaVivo.Add(pastillaDerecha);
+            pie.Add(pastillaVivo);
+            pastillaCarga = Ui.Texto("Cambiando de entorno…", "vista__pastilla-carga");
+            pie.Add(pastillaCarga);
+            vista.Add(pie);
             return vista;
         }
 
-        VisualElement CrearRecorrido()
+        VisualElement CrearSeccionRecorrido()
         {
-            var tarjeta = Ui.Tarjeta();
-            tarjeta.AddToClassList("recorrido");
-
-            var cabecera = Ui.Caja("tarjeta__cabecera", "fila");
-            tituloRecorrido = Ui.Texto("Recorrido", "tarjeta__titulo");
-            cabecera.Add(tituloRecorrido);
+            var seccion = Ui.Caja("seccion", "recorrido");
+            var cabecera = Ui.Caja("fila");
+            cabecera.Add(Ui.Texto("Recorrido", "seccion__titulo"));
             cabecera.Add(Ui.Espaciador());
             distanciaTexto = Ui.Texto("", "texto-suave");
             cabecera.Add(distanciaTexto);
-            tarjeta.Add(cabecera);
+            seccion.Add(cabecera);
 
             var progreso = Ui.Caja("progreso");
             progresoRelleno = Ui.Caja("progreso__relleno");
             progreso.Add(progresoRelleno);
-            tarjeta.Add(progreso);
+            seccion.Add(progreso);
 
             puntos = Ui.Caja("puntos");
-            tarjeta.Add(puntos);
+            seccion.Add(puntos);
 
             var controles = Ui.Caja("fila", "recorrido__controles");
             botonAvanzar = Ui.Boton("Avanzar", EstiloBoton.Primario, () =>
@@ -180,23 +154,25 @@ namespace VRET
             controles.Add(botonAvanzar);
             controles.Add(botonPausa);
             controles.Add(botonRegresar);
-            controles.Add(Ui.Espaciador());
-            controles.Add(Ui.Boton("Recalibrar", EstiloBoton.Fantasma, () =>
-                consola.Ordenar(new Comando(Accion.Calibrar), RegistroSesion.TipoRecorrido, "Recalibrar posición del paciente")));
-            tarjeta.Add(controles);
+            seccion.Add(controles);
+
+            var recalibrar = Ui.Boton("Recalibrar", EstiloBoton.Secundario, () =>
+                consola.Ordenar(new Comando(Accion.Calibrar), RegistroSesion.TipoRecorrido, "Recalibrar posición del paciente"));
+            recalibrar.AddToClassList("recorrido__recalibrar");
+            seccion.Add(recalibrar);
 
             velocidad = new Deslizante("Velocidad", 0.2f, 3f, 0.1f, v => Numero(v, "0.0") + " m/s");
             velocidad.AddToClassList("recorrido__velocidad");
             velocidad.alCambiar += v => { velocidadPendiente = v; MarcarPendiente(); consola.Ordenar(new Comando(Accion.Velocidad) { valor = v }); };
             velocidad.alSoltar += v => consola.Anotar(RegistroSesion.TipoAjuste, "Velocidad " + Numero(v, "0.0") + " m/s");
             velocidad.Fijar(1f);
-            tarjeta.Add(velocidad);
-            return tarjeta;
+            seccion.Add(velocidad);
+            return seccion;
         }
 
-        VisualElement CrearJerarquia()
+        VisualElement CrearSeccionJerarquia()
         {
-            var tarjeta = Ui.Tarjeta("Jerarquía de exposición", "Elija el peldaño que verá el paciente");
+            var jerarquia = new Colapsable("Jerarquía de exposición", "Elija el peldaño que verá el paciente", true, "seccion-colapsable");
             for (int i = 0; i < JerarquiaExposicion.Peldanos.Length; i++)
             {
                 int indice = i;
@@ -207,20 +183,21 @@ namespace VRET
                 textos.Add(Ui.Texto(peldano.titulo, "peldano__titulo"));
                 textos.Add(Ui.Texto(peldano.Subtitulo, "peldano__detalle"));
                 fila.Add(textos);
-                fila.Add(Ui.Espaciador());
                 fila.Add(Ui.Texto("Hecho", "insignia", "insignia--hecho"));
                 fila.Add(Ui.Texto("Actual", "insignia", "insignia--actual"));
                 fila.Add(Ui.Texto("Ir a este peldaño", "peldano__ir"));
                 fila.RegisterCallback<ClickEvent>(_ => consola.IrAPeldano(indice));
                 filasPeldano.Add(fila);
-                tarjeta.Add(fila);
+                jerarquia.Cuerpo.Add(fila);
             }
-            return tarjeta;
+            return jerarquia;
         }
 
-        VisualElement CrearAjustes()
+        VisualElement CrearSeccionAjustes()
         {
-            var tarjeta = Ui.Tarjeta("Ajuste fino", "Cambia el peldaño actual sin cambiar de entorno");
+            var seccion = Ui.Caja("seccion");
+            seccion.Add(Ui.Texto("Ajuste fino", "seccion__titulo"));
+            seccion.Add(Ui.Texto("Cambia el peldaño actual sin cambiar de entorno", "seccion__nota"));
 
             altura = new Deslizante("Altura", 0f, 40f, 0.5f, v => Numero(v, "0.#") + " m");
             altura.alCambiar += v =>
@@ -230,7 +207,7 @@ namespace VRET
                 consola.Ordenar(new Comando(Accion.Altura) { valor = v });
             };
             altura.alSoltar += v => consola.Anotar(RegistroSesion.TipoAjuste, "Altura " + Numero(v, "0.#") + " m");
-            tarjeta.Add(altura);
+            seccion.Add(altura);
 
             barandas = new Interruptor("Barandas");
             barandas.alCambiar += activas =>
@@ -240,7 +217,7 @@ namespace VRET
                 consola.Ordenar(new Comando(Accion.Barandas) { activo = activas }, RegistroSesion.TipoAjuste,
                     activas ? "Barandas activadas" : "Barandas retiradas");
             };
-            tarjeta.Add(barandas);
+            seccion.Add(barandas);
 
             transparencia = new Deslizante("Transparencia del piso", 0f, 1f, 0.05f, v => Mathf.RoundToInt(v * 100f) + " %");
             transparencia.alCambiar += v =>
@@ -251,17 +228,17 @@ namespace VRET
             };
             transparencia.alSoltar += v => consola.Anotar(RegistroSesion.TipoAjuste,
                 "Transparencia " + Mathf.RoundToInt(v * 100f) + " % (" + Peldano.DescribirPiso(v) + ")");
-            tarjeta.Add(transparencia);
+            seccion.Add(transparencia);
 
             notaAjustes = Ui.Texto("", "texto-suave", "ajustes__nota");
-            tarjeta.Add(notaAjustes);
-            return tarjeta;
+            seccion.Add(notaAjustes);
+            return seccion;
         }
 
-        VisualElement CrearSuds()
+        VisualElement CrearContenidoSuds()
         {
-            var tarjeta = Ui.Tarjeta("Malestar (SUDS)", "Lo que reporta el paciente, de 0 a 100");
-            tarjeta.AddToClassList("suds");
+            var contenido = Ui.Caja("suds__contenido");
+            contenido.Add(Ui.Texto("Lo que reporta el paciente, de 0 a 100", "seccion__nota"));
             var fichas = Ui.Caja("fichas");
             for (int valor = 0; valor <= 100; valor += 10)
             {
@@ -271,15 +248,15 @@ namespace VRET
                 fichasSuds.Add(ficha);
                 fichas.Add(ficha);
             }
-            tarjeta.Add(fichas);
+            contenido.Add(fichas);
 
             var pie = Ui.Caja("fila", "suds__pie");
             ultimoSuds = Ui.Texto("Sin registros en esta sesión", "texto-suave");
             pie.Add(ultimoSuds);
             pie.Add(Ui.Espaciador());
             pie.Add(Ui.Boton("Registrar", EstiloBoton.Primario, RegistrarSuds, pequeno: true));
-            tarjeta.Add(pie);
-            return tarjeta;
+            contenido.Add(pie);
+            return contenido;
         }
 
         // ─────────────── Acciones ───────────────
@@ -350,23 +327,24 @@ namespace VRET
             var sesion = consola.Sesion;
             bool conectado = cliente.Conectado && estado != null;
 
-            // Encabezado
+            // Barra superior: solo las acciones de la sesión (el estado del visor lo muestra ConsolaOperador)
             bool haySesion = sesion != null && sesion.Activa;
-            titulo.text = haySesion ? "Sesión · " + sesion.CodigoPaciente : "Sesión";
-            subtitulo.text = haySesion
-                ? (consola.PacienteActual != null ? consola.PacienteActual.edad + " años · sesión " + (consola.PacienteActual.sesiones + 1) : "Sesión de prueba (sin paciente)")
-                : "Sin sesión activa";
-            cronometro.text = haySesion ? RegistroSesion.FormatoTiempo(sesion.Segundos) : "--:--";
+            cronometro.text = haySesion
+                ? (string.IsNullOrEmpty(sesion.CodigoPaciente) ? "Prueba" : sesion.CodigoPaciente) + " · " + RegistroSesion.FormatoTiempo(sesion.Segundos)
+                : "";
             Ui.Mostrar(cronometro, haySesion);
             Ui.Mostrar(finalizar, haySesion);
+            Ui.Mostrar(elegirPaciente, !haySesion);
+            Ui.Mostrar(sesionPrueba, !haySesion);
             Ui.Mostrar(avisoSinSesion, !haySesion);
-            estadoVisor.Fijar(cliente);
 
             // Vista espejo
             bool hayImagen = conectado && !string.IsNullOrEmpty(estado.entorno) && consola.Cargador.EscenaActual == estado.entorno;
             Ui.Mostrar(sinSenal, !conectado);
             Ui.Mostrar(imagen, hayImagen);
-            Ui.Mostrar(pastillaCarga, conectado && (estado.cargando || consola.Cargador.Cargando));
+            bool cargando = conectado && (estado.cargando || consola.Cargador.Cargando);
+            Ui.Mostrar(pastillaVivo, !cargando);
+            Ui.Mostrar(pastillaCarga, cargando);
             pastillaDerecha.text = conectado
                 ? LugarActual(estado) + " · " + Numero(estado.altura, "0.#") + " m · " + Mathf.RoundToInt(estado.hz) + " Hz"
                 : "— Hz";
@@ -383,7 +361,7 @@ namespace VRET
         void RefrescarRecorrido(EstadoVisor estado, bool conectado)
         {
             var ruta = consola.Cargador.Ruta;
-            tituloRecorrido.text = "Recorrido · " + CatalogoEntornos.NombreVisible(consola.Cargador.EscenaActual);
+            panel.CambiarTitulo("Recorrido · " + CatalogoEntornos.NombreVisible(consola.Cargador.EscenaActual));
 
             float distancia = conectado ? estado.distancia : 0f;
             float longitud = conectado ? estado.longitud : 0f;

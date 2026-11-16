@@ -322,7 +322,52 @@ namespace VRET
         }
     }
 
-    /// <summary>Alertas flotantes en la esquina superior derecha que desaparecen solas.</summary>
+    /// <summary>
+    /// Sección plegable: cabecera con título, subtítulo y botón +/−. Un clic en la cabecera
+    /// la abre o la cierra. El contenido se agrega a Cuerpo.
+    /// </summary>
+    public class Colapsable : VisualElement
+    {
+        readonly Label titulo;
+        readonly Label alternar;
+        public readonly VisualElement Cuerpo;
+
+        public bool Abierto { get; private set; }
+
+        public Colapsable(string tituloTexto, string subtitulo, bool abierto, params string[] clases)
+        {
+            AddToClassList("colapsable");
+            foreach (var clase in clases) AddToClassList(clase);
+
+            var cabecera = Ui.Caja("colapsable__cabecera");
+            var textos = Ui.Caja("colapsable__textos");
+            titulo = Ui.Texto(tituloTexto, "colapsable__titulo");
+            textos.Add(titulo);
+            if (!string.IsNullOrEmpty(subtitulo)) textos.Add(Ui.Texto(subtitulo, "colapsable__subtitulo"));
+            cabecera.Add(textos);
+            cabecera.Add(Ui.Espaciador());
+            alternar = Ui.Texto("", "colapsable__alternar");
+            cabecera.Add(alternar);
+            cabecera.RegisterCallback<ClickEvent>(_ => Fijar(!Abierto));
+            Add(cabecera);
+
+            Cuerpo = Ui.Caja("colapsable__cuerpo");
+            Add(Cuerpo);
+            Fijar(abierto);
+        }
+
+        public void Fijar(bool abierto)
+        {
+            Abierto = abierto;
+            EnableInClassList("colapsable--abierto", abierto);
+            EnableInClassList("colapsable--cerrado", !abierto);
+            alternar.text = abierto ? "−" : "+";
+        }
+
+        public void CambiarTitulo(string texto) => titulo.text = texto;
+    }
+
+    /// <summary>Alertas flotantes, debajo de la barra superior, que desaparecen solas.</summary>
     public class PilaAlertas : VisualElement
     {
         public PilaAlertas()
