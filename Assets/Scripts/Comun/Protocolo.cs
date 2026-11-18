@@ -12,7 +12,8 @@ namespace VRET
     ///     JSON en una sola línea terminada en '\n'. El campo "tipo" dice cómo leer el resto.
     ///
     /// La consola envía <see cref="Comando"/>; el visor responde con <see cref="EstadoVisor"/>
-    /// (telemetría, 20 veces por segundo) y con <see cref="Eco"/> a cada ping.
+    /// (telemetría, 20 veces por segundo) y con <see cref="Eco"/> a cada ping. El ping es además la
+    /// señal de presencia de la consola: si deja de llegar, el visor detiene al paciente.
     /// </summary>
     public static class Protocolo
     {
@@ -21,6 +22,9 @@ namespace VRET
         public const string PrefijoBaliza = "VRET-VISOR";
         public const float SegundosEntreBalizas = 1f;
         public const float EstadosPorSegundo = 20f;
+        public const float SegundosEntrePings = 0.25f;
+        /// <summary>Silencio de la consola tras el cual el visor la da por perdida.</summary>
+        public const float SegundosSinSenal = 1f;
 
         public const string TipoComando = "comando";
         public const string TipoEstado = "estado";
@@ -98,7 +102,6 @@ namespace VRET
         public string movimiento;           // ver EstadoMovimiento
         public float distancia;             // metros recorridos sobre la ruta
         public float longitud;              // largo total de la ruta
-        public float velocidad;
         public float velocidadCrucero;
         public int ultimaParada = -1;
         public int paradaDestino = -1;

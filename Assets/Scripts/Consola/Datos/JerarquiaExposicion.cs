@@ -25,7 +25,7 @@ namespace VRET
         public string Detalle =>
             (barandas ? "Con barandas" : "Sin barandas") + " · " + DescribirPiso(transparencia);
 
-        /// <summary>Título que dice el entorno: "Edificio · Piso 4 · 12 m", "Montaña rusa · 15 m".</summary>
+        /// <summary>Título que dice el entorno: "Edificio · Piso 4 · 12 m", "Rueda de la fortuna · 15 m".</summary>
         public string Nombre => TituloIncluyeEntorno ? titulo : CatalogoEntornos.NombreVisible(entorno) + " · " + titulo;
 
         /// <summary>Segunda línea en la lista: el entorno (si el título no lo dice) y el detalle.</summary>

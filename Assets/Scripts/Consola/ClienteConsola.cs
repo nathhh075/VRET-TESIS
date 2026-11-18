@@ -41,7 +41,7 @@ namespace VRET
         Task<TcpClient> intento;
         string direccionIntento = "";
         string ultimaDireccion = "";
-        float proximoPing;
+        Timer latido;
         float proximoReintento;
         float ultimoEstadoEn;
 
@@ -66,7 +66,8 @@ namespace VRET
                 oyente = new UdpClient();
                 oyente.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                 oyente.Client.Bind(new IPEndPoint(IPAddress.Any, Protocolo.PuertoBaliza));
-                new Thread(EscucharBalizas) { IsBackground = true, Name = "VRET balizas" }.Start();
+                UdpClient socket = oyente;
+                new Thread(() => EscucharBalizas(socket)) { IsBackground = true, Name = "VRET balizas" }.Start();
             }
             catch (SocketException e)
             {
@@ -84,14 +85,14 @@ namespace VRET
         }
 
         // Hilo de fondo: recibe "VRET-VISOR|nombre|puerto" y anota quién lo envió.
-        void EscucharBalizas()
+        void EscucharBalizas(UdpClient socket)
         {
             var remoto = new IPEndPoint(IPAddress.Any, 0);
             while (activo)
             {
                 try
                 {
-                    byte[] datos = oyente.Receive(ref remoto);
+                    byte[] datos = socket.Receive(ref remoto);
                     string[] partes = Encoding.UTF8.GetString(datos).Split('|');
                     if (partes.Length < 2 || partes[0] != Protocolo.PrefijoBaliza) continue;
                     string direccion = remoto.Address.ToString();
@@ -100,7 +101,6 @@ namespace VRET
                 }
                 catch (SocketException) { if (!activo) return; }
                 catch (ObjectDisposedException) { return; }
-                catch (NullReferenceException) { return; }
             }
         }
 
@@ -166,11 +166,6 @@ namespace VRET
                     CerrarConexion(avisar: true);
                     proximoReintento = Time.unscaledTime + 1f;
                 }
-                else if (conexion != null && Time.unscaledTime >= proximoPing)
-                {
-                    proximoPing = Time.unscaledTime + 1f;
-                    Enviar(new Comando(Accion.Ping) { marca = reloj.Elapsed.TotalMilliseconds });
-                }
             }
 
             if (Estado == Fase.Buscando && conectarAutomaticamente && Time.unscaledTime >= proximoReintento)
@@ -187,11 +182,15 @@ namespace VRET
             if (intento.Status == TaskStatus.RanToCompletion)
             {
                 conexion = new ConexionTcp(intento.Result);
+                // Los pings salen de un hilo aparte: si la ventana de la consola se congela un momento
+                // (al cargar una escena), el visor no debe creer que la perdió y frenar al paciente.
+                ConexionTcp destino = conexion;
+                latido = new Timer(_ => destino.Enviar(JsonUtility.ToJson(new Comando(Accion.Ping) { marca = reloj.Elapsed.TotalMilliseconds })),
+                    null, 0, Mathf.RoundToInt(Protocolo.SegundosEntrePings * 1000f));
                 Estado = Fase.Conectado;
                 DireccionVisor = direccionIntento;
                 ultimaDireccion = direccionIntento;
                 LatenciaMs = -1f;
-                proximoPing = 0f;
                 ultimoEstadoEn = Time.unscaledTime;
                 Debug.Log("[VRET] Conectado al visor " + DireccionVisor);
                 alConectar?.Invoke();
@@ -226,6 +225,8 @@ namespace VRET
         void CerrarConexion(bool avisar)
         {
             bool estabaConectado = conexion != null;
+            latido?.Dispose();
+            latido = null;
             conexion?.Cerrar();
             conexion = null;
             // Un intento que todavía no terminó se descarta; si llega a conectar, se cierra.

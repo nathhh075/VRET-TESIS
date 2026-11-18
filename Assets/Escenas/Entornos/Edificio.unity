@@ -93,8 +93,8 @@ LightmapSettings:
     m_ExportTrainingData: 0
     m_TrainingDataDestination: TrainingData
     m_LightProbeSampleCountMultiplier: 4
-  m_LightingDataAsset: {fileID: 20201, guid: 0000000000000000f000000000000000, type: 0}
-  m_LightingSettings: {fileID: 0}
+  m_LightingDataAsset: {fileID: 112000000, guid: 5e6a1b5541cbbde46977f16b7301c527, type: 2}
+  m_LightingSettings: {fileID: 4890085278179872738, guid: 91e707889e6c14045880db40f7b933f4, type: 2}
 --- !u!196 &4
 NavMeshSettings:
   serializedVersion: 2
@@ -4824,6 +4824,7 @@ GameObject:
   m_Component:
   - component: {fileID: 706686207}
   - component: {fileID: 706686206}
+  - component: {fileID: 706686208}
   m_Layer: 0
   m_Name: Luz direccional
   m_TagString: Untagged
@@ -4881,7 +4882,7 @@ Light:
     serializedVersion: 2
     m_Bits: 4294967295
   m_RenderingLayerMask: 1
-  m_Lightmapping: 4
+  m_Lightmapping: 1
   m_LightShadowCasterMode: 0
   m_AreaSize: {x: 1, y: 1}
   m_BounceIntensity: 1
@@ -4911,6 +4912,35 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &706686208
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 706686205}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 474bcb49853aa07438625e644c072ee6, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Unity.RenderPipelines.Universal.Runtime::UnityEngine.Rendering.Universal.UniversalAdditionalLightData
+  m_UsePipelineSettings: 1
+  m_AdditionalLightsShadowResolutionTier: 2
+  m_CustomShadowLayers: 0
+  m_LightCookieSize: {x: 1, y: 1}
+  m_LightCookieOffset: {x: 0, y: 0}
+  m_SoftShadowQuality: 0
+  m_RenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_ShadowRenderingLayersMask:
+    serializedVersion: 0
+    m_Bits: 1
+  m_Version: 4
+  m_LightLayerMask: 1
+  m_ShadowLayerMask: 1
+  m_RenderingLayers: 1
+  m_ShadowRenderingLayers: 1
 --- !u!1 &715394501
 GameObject:
   m_ObjectHideFlags: 0
@@ -9715,9 +9745,11 @@ MonoBehaviour:
     metros: 3.8999996
   - nombre: "Borde del balc\xF3n"
     metros: 6
-  modoRotacion: 0
   velocidadSugerida: 0.6
   vehiculo: {fileID: 0}
+  alturaPorRecorrido: 0
+  rotor: {fileID: 0}
+  colgantes: []
 --- !u!114 &1505821091
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -9730,7 +9762,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: acada60b27cdcf04c8d97f1b215482ea, type: 3}
   m_Name: 
   m_EditorClassIdentifier: VRET.Comun::VRET.ParametrosEntorno
-  nombreVisible: Edificio
   elevable: {fileID: 1315924506}
   soportes:
   - {fileID: 2047610083}

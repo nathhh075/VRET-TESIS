@@ -73,14 +73,19 @@ Assets/
 │     ├─ RuedaFortuna.unity         Nivel 2: rueda de la fortuna en un parque
 │     ├─ Acantilado.unity         Nivel 3: tirolesa entre acantilados
 │     ├─ ZonaCalma.unity          Inicio de la sesión y destino de la emergencia
-│     └─ Materiales/              Materiales greybox y la malla de la vía
+│     └─ Materiales/              Materiales de los entornos
 ├─ Scripts/
 │  ├─ Comun/    VRET.Comun.asmdef     Lo que usan los dos programas
 │  ├─ Visor/    VRET.Visor.asmdef     Solo el visor
-│  │  └─ Recorrido/                   RecorridoPaciente y ControlTecladoPrueba (movidos aquí)
+│  │  └─ Recorrido/                   RecorridoPaciente (movido aquí)
 │  └─ Consola/  VRET.Consola.asmdef   Solo la consola
 │     ├─ Datos/                       Pacientes, jerarquía, registro de sesión
 │     └─ Interfaz/                    Pantallas, controles, Consola.uss, tema y PanelSettings
+├─ Modelos/                           RuedaFortuna.fbx, Tirolesa.fbx, ZonaCalma.fbx y Fuente~/generar_modelos.py (Blender)
+│  └─ Texturas/                       Pasto, Follaje, Corteza, Piedra, Madera (PNG repetibles de 512 px)
+├─ Resources/Ambiente/                Bucles WAV: Edificio, RuedaFortuna, Acantilado, ZonaCalma
+│  └─ Fuente~/generar_ambiente.py     Sintetiza los cuatro WAV
+├─ Pruebas/                           PruebaSesionVisor.cs, PruebaPantallaSesion.cs (PlayMode)
 ├─ Editor/
 │  ├─ ConfiguradorRecorrido.cs        (ya existía) arma PortadorPaciente en una escena
 │  └─ ConstructorVRET.cs              (nuevo) menú VRET para crear las escenas
@@ -127,13 +132,15 @@ el *namespace* `VRET`.
 7. **Ajuste fino y recorrido.** El operador sube o baja la altura (el visor la cambia de forma
    gradual), quita barandas, vuelve el piso transparente, mueve al paciente a un punto de la ruta,
    pausa, regresa, cambia la velocidad.
-8. **SUDS.** Cada vez que el paciente reporta su malestar, el operador toca el valor y *Registrar*.
+8. **SUDS.** Cada vez que el paciente reporta su malestar, el operador toca la ficha con el valor y *Registrar*.
 9. **Emergencia** (botón rojo o barra espaciadora). El visor detiene al paciente de inmediato y lo
    lleva a la Zona de calma con un fundido corto. Para continuar se elige otro peldaño.
 10. **Finalizar sesión.** Se guarda el CSV, se actualizan los datos del paciente (sesiones,
     peldaño máximo, fecha) y se muestra la pantalla *Registro*.
 11. **Si se cae la red**, la consola lo detecta (4 s sin telemetría), avisa, lo anota en el registro
-    y se reconecta sola cuando el visor vuelve a aparecer.
+    y se reconecta sola cuando el visor vuelve a aparecer. Si es el visor el que deja de oír a la
+    consola (1 s sin recibir nada), deja de enviar telemetría y frena al paciente en 0,8 s como máximo.
+    Conserva entorno, parámetros y destino: al volver la consola, el operador ve *Pausado* y puede reanudar.
 
 ---
 
@@ -150,7 +157,7 @@ Cada mensaje TCP tiene un campo `tipo` que indica qué clase es:
 
 | `tipo` | Clase | Sentido | Frecuencia |
 |---|---|---|---|
-| `comando` | `Comando` | Consola → Visor | Cuando el operador actúa (y un ping por segundo) |
+| `comando` | `Comando` | Consola → Visor | Cuando el operador actúa (y un ping cada 0,25 s) |
 | `estado` | `EstadoVisor` | Visor → Consola | 20 por segundo |
 | `eco` | `Eco` | Visor → Consola | Respuesta inmediata a cada ping |
 
@@ -158,8 +165,8 @@ Cada mensaje TCP tiene un campo `tipo` que indica qué clase es:
 
 | Acción | Campo usado | Qué hace en el visor |
 |---|---|---|
-| `cargarEntorno` | `texto` = escena | Fundido, cambia de entorno, paciente al inicio de la ruta. Quita la emergencia |
-| `altura` | `valor` (m) | Cambia la altura efectiva de forma gradual |
+| `cargarEntorno` | `texto` = escena | Fundido, cambia de entorno, paciente al inicio de la ruta. Quita la emergencia. Se ignora si el nombre no está en `CatalogoEntornos` |
+| `altura` | `valor` (m) | Cambia la altura efectiva de forma gradual. En la rueda de la fortuna lleva la cabina a esa altura por la ruta |
 | `barandas` | `activo` | Muestra u oculta los elementos de contención |
 | `transparencia` | `valor` (0–1) | Opacidad del piso: 0 opaco, 1 casi invisible |
 | `avanzar` | — | Recorre la ruta hasta el final (o en bucle si es cerrada) |
@@ -183,20 +190,22 @@ Cada mensaje TCP tiene un campo `tipo` que indica qué clase es:
 | `altura`, `barandas`, `transparencia` | Valores **realmente aplicados** en el visor |
 | `movimiento` | `detenido`, `avanzando` o `pausado` |
 | `distancia`, `longitud` | Metros recorridos y largo total de la ruta |
-| `velocidad`, `velocidadCrucero` | Velocidad actual y la configurada |
+| `velocidadCrucero` | Velocidad configurada |
 | `ultimaParada`, `paradaDestino` | Índices (−1 si no hay) |
 | `hz` | Fotogramas por segundo reales del visor |
 
-**Latencia:** la consola envía un ping por segundo con la hora de su reloj; el visor la devuelve
+**Latencia:** la consola envía un ping cada 0,25 s con la hora de su reloj; el visor la devuelve
 en un `Eco` y la consola calcula el tiempo de ida y vuelta, suavizado. Es el número que aparece en
-*Visor conectado · N ms*.
+*Visor conectado · N ms*. El ping es también la señal de presencia de la consola: si el visor pasa
+1 s sin recibir nada, la da por perdida (ver `SesionVisor`).
 
 ---
 
 ## 5. Scripts de Común (`Assets/Scripts/Comun`)
 
 ### `Protocolo.cs`
-Constantes de red (puertos, prefijo de la baliza, 20 estados por segundo) y las clases de mensaje
+Constantes de red (puertos, prefijo de la baliza, 20 estados por segundo, `SegundosEntrePings` y
+`SegundosSinSenal`) y las clases de mensaje
 `Comando`, `EstadoVisor` y `Eco`, más las listas de acciones (`Accion`) y estados de movimiento
 (`EstadoMovimiento`). Se serializan con `JsonUtility`. `Protocolo.TipoDe(json)` lee solo el campo
 `tipo` para saber cómo interpretar el resto.
@@ -213,7 +222,7 @@ Va en la raíz `Entorno` de cada escena de entorno. Aplica los tres parámetros 
 
 | Parámetro | Cómo se aplica |
 |---|---|
-| **Altura efectiva** | Pone la posición local Y del objeto **Elevable** (el piso del paciente, el balcón, la ruta) en la altura pedida, y estira los **Soportes** (torre, columnas, acantilados: objetos de 1 m con pivote en la base) hasta esa altura. Respeta el rango mínimo–máximo de cada entorno. |
+| **Altura efectiva** | Pone la posición local Y del objeto **Elevable** (el piso del paciente, el balcón, la ruta) en la altura pedida, y estira los **Soportes** (torre, columnas: objetos de 1 m con pivote en la base) hasta esa altura. Respeta el rango mínimo–máximo de cada entorno. La rueda de la fortuna y el acantilado no usan Soportes. |
 | **Barandas** | Activa o desactiva los objetos de la lista **Barandas**. |
 | **Transparencia** | Cambia el alfa del color base de las **Superficies** con un `MaterialPropertyBlock` (sin crear materiales nuevos). Con 100 % queda una opacidad mínima (15 %) para que el piso no desaparezca del todo. |
 
@@ -221,22 +230,23 @@ No sabe nada de red ni de cámaras: solo recibe valores y los aplica al instante
 *cuándo* y *qué tan rápido* aplicarlos; la consola aplica los que el visor confirma. Por eso el
 mismo componente da el mismo resultado en los dos lados.
 
-Propiedades útiles: `PermiteAltura`, `PermiteBarandas`, `PermiteTransparencia` (la interfaz
-desactiva el control si el entorno no lo tiene), `AlturaMinima`, `AlturaMaxima`.
+Propiedades útiles: `PermiteAltura` (verdadero cuando `alturaMaxima > alturaMinima`), `PermiteBarandas`,
+`PermiteTransparencia` (la interfaz desactiva el control si el entorno no lo tiene), `AlturaMinima`,
+`AlturaMaxima`.
 
 ### `RutaEntorno.cs`
 Datos del recorrido de cada entorno:
 - `Trayectoria`: la `SplineContainer` por la que se mueve el paciente.
 - `Paradas`: lista de nombre + metros desde el inicio (p. ej. *Puerta del balcón*, *Cima*).
-- `Modo` (`ModoRotacion`): `SinGiro` (el paciente gira la cabeza), `GiroHorizontal` o `GiroCompleto`
-  (sigue la pendiente de la vía; la rueda usa `SinGiro` y la góndola cuelga derecha por `VehiculoNivelado`).
 - `VelocidadSugerida`: velocidad al cargar el entorno.
-- `Vehiculo` (opcional): el carro o la polea. `UbicarVehiculo(distancia)` lo pone sobre la ruta con
-  el horizonte nivelado. Lo llaman el visor (con la distancia real) y la consola (con la distancia
+- `Vehiculo` (opcional): la cabina o la polea. `UbicarVehiculo(distancia)` lo pone sobre la ruta; solo
+  cambia su posición. Lo llaman el visor (con la distancia real) y la consola (con la distancia
   de la telemetría), así el vehículo también se ve igual en los dos lados.
+- `rotor` y `colgantes` (rueda de la fortuna): en `UbicarVehiculo` el rotor (aro, radios y las otras
+  15 cabinas) sigue a la cabina del paciente y las cabinas cuelgan siempre derechas.
+- `alturaPorRecorrido` (rueda de la fortuna): la altura es el punto del giro donde se detiene la cabina.
 
-El enum `ModoRotacion` vive aquí (antes estaba dentro de `RecorridoPaciente`) porque cada entorno
-declara el suyo.
+El paciente nunca gira con la ruta: solo se orienta al cargar el entorno.
 
 ### `CatalogoEntornos.cs`
 Nombres de las escenas de entorno (`Edificio`, `RuedaFortuna`, `Acantilado`, `ZonaCalma`), su
@@ -263,6 +273,8 @@ En el editor, si un entorno no está en la lista de escenas del build, igual lo 
   red local (p. ej. 192.168.1.255, calculada con la máscara de red) y el propio equipo (127.0.0.1,
   para probar todo en un PC). Recalcula las redes cada 15 balizas por si cambia el Wi-Fi.
 - Responde los ping al instante y entrega el resto de los comandos por el evento `alRecibirComando`.
+- `ConsolaConectada` se calcula dentro de `Update`, después de leer los mensajes recibidos, para que
+  un fotograma lento del visor no cuente como silencio de la consola.
 - `Enviar(objeto)` manda un mensaje a la consola si hay una conectada.
 
 ### `SesionVisor.cs`
@@ -272,19 +284,30 @@ El "cerebro" del visor. Necesita en el mismo objeto `ServidorVisor` y `CargadorE
 - **Comandos de parámetros:** guarda el valor *pedido* (`alturaPedida`, `barandasPedidas`,
   `transparenciaPedida`). En cada `Update` los aplica al entorno actual. La altura se acerca al
   valor pedido a **1,5 m/s como máximo**, sin saltos. Si el pedido llega durante un cambio de
-  entorno, se aplica de golpe mientras la vista está en negro.
+  entorno, se aplica de golpe mientras la vista está en negro. En la rueda de la fortuna, la altura
+  lleva la cabina por la ruta con arranque y frenado suaves, y la telemetría informa la altura real
+  de la cabina en cada momento.
 - **Cambio de entorno:** corrutina `Transicion`: fundido a negro (0,5 s) → carga → aplica los
   valores pedidos → paciente al inicio de la nueva ruta → fundido desde negro. Durante la
   transición ignora órdenes de movimiento (la ruta todavía sería la del entorno anterior). Si se
   pide otro peldaño del mismo entorno, igual reinicia la ruta.
+- **Consola perdida:** si pasa `Protocolo.SegundosSinSenal` (1 s) sin recibir nada de la consola,
+  deja de enviar telemetría y frena al paciente en 0,8 s como máximo (queda detenido antes de 2 s
+  desde la pérdida). Conserva entorno, parámetros y destino.
+- **Entorno desconocido:** ignora un `cargarEntorno` con un nombre que no esté en `CatalogoEntornos`.
 - **Emergencia:** `DetenerEmergencia()` en el recorrido (sin rampa de frenado), marca
   `emergencia = true` y lleva a la Zona de calma con un fundido corto (0,2 s).
 - **Telemetría:** 20 veces por segundo llena un `EstadoVisor` (pose del `CenterEyeAnchor`,
   parámetros aplicados, estado del recorrido, Hz suavizados) y lo envía.
 - **Vehículo:** cada fotograma llama `RutaEntorno.UbicarVehiculo` con la distancia del recorrido.
+- **Sonido ambiental:** crea un `AudioSource` sin espacializar. Al cambiar de entorno carga con
+  `Resources.Load` el bucle de `Assets/Resources/Ambiente` que se llama igual que la escena. El
+  volumen (`volumenAmbiente`, 0,6 por defecto) baja a cero durante las transiciones y vuelve después.
+  Solo suena en el visor; la consola no reproduce sonido. Para cambiar un sonido basta reemplazar el
+  WAV con el mismo nombre.
 
 Valores ajustables en el Inspector: entorno inicial, velocidad de cambio de altura, duración de los
-fundidos.
+fundidos, volumen ambiental.
 
 ### `VeloVisor.cs`
 El velo negro para los fundidos. Se crea en tiempo de ejecución como hijo de la cámara del
@@ -294,11 +317,12 @@ opacidad 0 el Canvas se apaga para no gastar GPU.
 
 ### `Recorrido/RecorridoPaciente.cs` (ya existía)
 Mueve al paciente (el `PortadorPaciente` con el Camera Rig) por la spline, con aceleración y frenado
-suaves, paradas y calibración. Ver la sección 12 para lo que se cambió. Ahora recibe la trayectoria
-de cada entorno a través de `SesionVisor` (`CambiarTrayectoria`).
-
-### `Recorrido/ControlTecladoPrueba.cs` (ya existía, sin cambios)
-Control por teclado para probar el recorrido en el editor sin consola.
+suaves, paradas y calibración. Ver la sección 12 para lo que se cambió. No tiene campos serializados
+de trayectoria ni de paradas ni eventos `UnityEvent`: los recibe de `RutaEntorno` al cargar el entorno,
+a través de `SesionVisor`. Métodos públicos: `CambiarTrayectoria(trayectoria, paradas)`, `Avanzar`,
+`IrAParada`, `IrADistancia`, `RegresarAlInicio`, `Pausar`, `FrenarEn(segundos)`, `Reanudar`,
+`DetenerEmergencia`, `FijarVelocidadCrucero` y `Calibrar`. En una ruta cerrada, `RegresarAlInicio`
+vuelve por el lado más corto.
 
 ---
 
@@ -309,7 +333,8 @@ Control por teclado para probar el recorrido en el editor sin consola.
 - Si está en modo automático, se conecta al visor más reciente; si no hay balizas, reintenta la
   última IP conocida. Reintenta cada 2 s. El intento de conexión espera como máximo 3 s y corre en
   otro hilo para no congelar la interfaz.
-- Conectado: envía un ping por segundo, recibe `EstadoVisor` y `Eco`, calcula la latencia.
+- Conectado: envía un ping cada 0,25 s desde un temporizador en un hilo aparte, para que un
+  congelamiento breve de la ventana no haga creer al visor que perdió la consola. Recibe `EstadoVisor` y `Eco`, calcula la latencia.
 - Si pasan 4 s sin telemetría, da la conexión por perdida.
 - Estados (`Fase`): `Buscando`, `Conectando`, `Conectado`. Eventos: `alConectar`, `alDesconectar`,
   `alRecibirEstado`.
@@ -326,13 +351,15 @@ Punto de entrada de la escena `Consola_Inicio`. Requiere `UIDocument`, `ClienteC
 
 - `Awake`: apaga XR si estaba activo, crea el almacén de pacientes y se suscribe a los eventos del
   cliente.
-- `Start`: arma la interfaz (barra lateral + tres pantallas + pila de alertas) y aplica `Consola.uss`.
+- `Start`: arma la interfaz (barra lateral con Sesión, Pacientes, Registro y Cerrar aplicación + tres pantallas + pila de alertas) y aplica `Consola.uss`.
 - **Telemetría** (`AlRecibirEstado`): carga el entorno del visor, aplica los parámetros con
   `ParametrosEntorno.Aplicar`, ubica el vehículo, mueve la cámara réplica y anota en el registro
   cuando el paciente llega a una parada o termina la emergencia.
 - **Acciones** que usan las pantallas: `Ordenar` (envía y opcionalmente anota), `IrAPeldano`,
   `Emergencia`, `RegistrarSuds`, `IniciarSesion`, `FinalizarSesion`, `Avisar`, `MostrarVista`.
 - **Atajo:** barra espaciadora = emergencia, salvo si hay un campo de texto con el foco.
+- **Cerrar aplicación:** cuarta opción del menú. Cierra la consola; si hay una sesión en curso se
+  finaliza y se guarda antes (`OnApplicationQuit`). En el editor detiene el modo Play.
 - Refresca la interfaz 15 veces por segundo.
 
 ### `Datos/Pacientes.cs`
@@ -351,6 +378,8 @@ Los 7 peldaños por defecto. Cada `Peldano` es un entorno con valores concretos:
 | 4 | Edificio | Piso 8 · 24 m | 24 m | No | Vidrio (80 %) |
 | 5 | Rueda de la fortuna | Rueda de la fortuna · 15 m | 15 m | Sí | Opaco |
 | 6 | Rueda de la fortuna | Rueda de la fortuna · 30 m | 30 m | No | Opaco |
+
+En la rueda de la fortuna, los 15 m y 30 m son la altura a la que sube y se detiene la cabina.
 | 7 | Acantilado | Acantilado · 40 m | 40 m | No | Opaco |
 
 Son un punto de partida para calibrar con los profesionales; se cambian en este archivo.
@@ -370,7 +399,16 @@ M-014;2026-10-09;16.0;00:16;SUDS;SUDS 55 (Edificio, peldaño 2);55
 
 `%USERPROFILE%\AppData\LocalLow\<Company Name>\<Product Name>\Datos\`
 - `pacientes.json`
-- `Sesiones\<código>_<aaaa-mm-dd_hh-mm>.csv`
+- `Sesiones\<código>_<aaaa-MM-dd_HH-mm-ss>.csv`
+
+El código se limpia de caracteres no válidos para nombre de archivo y de `;`. Al cerrar la consola
+con una sesión en curso, la sesión se finaliza y se guarda sola. Si `pacientes.json` no se puede
+leer, se deja una copia `pacientes.json.ilegible` antes de que un guardado lo sobrescriba.
+
+Al crear un paciente, el código solo admite letras, números, guion y guion bajo (máximo 20
+caracteres), para que el CSV se llame igual que el paciente. Si el CSV no se puede escribir (carpeta
+sin permiso, archivo abierto en otro programa), la consola muestra una alerta de error; la sesión
+sigue en memoria y se puede volver a guardar desde Registro.
 
 El botón *Abrir carpeta* de la pantalla Registro abre esa carpeta.
 
@@ -408,7 +446,7 @@ sistema de diseño de Figma (*VRET · Consola del operador v2 (Parcial 2)* → p
 | Peldaño · Completado / Actual / Pendiente / Hover | Lista de la jerarquía | `.peldano--hecho/--actual`, `.peldano__ir` |
 | Ajuste fino | `Deslizante` | `.ajuste` |
 | Alerta · Info / Éxito / Advertencia / Error | `Alerta`, `PilaAlertas` | `.alerta--info/exito/advertencia/error` |
-| Punto del recorrido · Visitado / Actual / Siguiente | Tarjetas en Recorrido | `.punto--visitado/actual/siguiente` |
+| Punto del recorrido · Visitado / Actual / Siguiente | Filas numeradas en la pestaña Movimiento | `.punto--visitado/actual/siguiente` |
 | Vista espejo del visor | Imagen con la RenderTexture + pastillas | `.vista`, `.vista__sin-senal` |
 
 ### Pantallas
@@ -418,10 +456,22 @@ sistema de diseño de Figma (*VRET · Consola del operador v2 (Parcial 2)* → p
   *Pausa de emergencia* (ESPACIO). Si no hay sesión, un aviso con *Elegir paciente* / *Sesión de prueba*.
 - Izquierda arriba: **Vista del paciente · en vivo**, con el lugar, la altura y los Hz del visor.
   Sin visor muestra *Sin señal del visor*; al cambiar de entorno, *Cambiando de entorno…*.
-- Izquierda abajo: **Recorrido** (barra de progreso, puntos de la ruta, Avanzar / Pausar / Regresar /
-  Recalibrar, velocidad) y **Malestar (SUDS)**.
-- Derecha: **Jerarquía de exposición** (7 peldaños; clic para ir) y **Ajuste fino** (altura,
-  barandas, transparencia del piso). Los controles se desactivan si el entorno no los tiene.
+- Derecha: una columna `.lateral` de 360 px con dos tarjetas plegables, **Recorrido · <entorno>**
+  arriba y **Malestar (SUDS)** debajo. Es un acordeón: solo una está abierta. Abrir una con un clic
+  en su cabecera cierra la otra (evento `Colapsable.alAbrir`, conectado en `PantallaSesion`). Las
+  dos pueden quedar cerradas para ver solo al paciente. Al empezar está abierta Recorrido. La
+  tarjeta abierta mide lo que su contenido; si no cabe en la ventana se encoge y su cuerpo se
+  desplaza (`ScrollView`).
+- **Recorrido** tiene tres pestañas y muestra una sección a la vez:
+  - *Peldaños*: la jerarquía de exposición (7 filas; clic para ir). Es la que se ve al abrir.
+  - *Movimiento*: distancia y barra de progreso, puntos de parada, Avanzar / Pausar / Regresar,
+    velocidad y *Recalibrar* como botón de texto arriba a la derecha. Muestra una nota si no hay
+    visor o si el entorno no tiene recorrido.
+  - *Ajuste fino*: altura, barandas, transparencia del piso.
+  Los controles se desactivan si el entorno no los tiene.
+- **Malestar (SUDS)**: las 11 fichas van en dos filas, de seis y cinco. El botón dice el valor que
+  va a registrar (*Registrar 50*) y está deshabilitado hasta elegir una ficha. Tras registrar con
+  una sesión en curso, la tarjeta Malestar se cierra y se abre Recorrido.
 
 **Pacientes**: tabla con código, edad, sesiones, peldaño máximo, última sesión e *Iniciar sesión →*.
 *Nuevo paciente* pide código y edad (5 a 99) y no deja repetir códigos.
@@ -438,37 +488,59 @@ reciente arriba; las emergencias resaltadas en rojo).
   registro una sola vez, al soltar.
 - **Los botones no toman el foco del teclado**, para que la barra espaciadora siempre active la
   emergencia y nunca "presione" el último botón usado.
-- **Puntos del recorrido:** "Paciente aquí" si está a menos de 35 cm de la parada, "Visitado" si ya
-  la pasó, "En camino…" si va hacia ella, "Mover aquí →" en las demás (clic para ir).
+- **Puntos del recorrido:** cada punto lleva su número en un círculo, como los peldaños. El estado
+  es "Paciente aquí" si está a menos de 35 cm de la parada, "Visitado" si ya la pasó, "En camino…"
+  si va hacia ella, "Mover aquí" en las demás (clic para ir). La barra de progreso se oculta si no
+  hay ruta.
+- **Deslizantes:** muestran el valor y la unidad a la derecha de la etiqueta, sin línea de rango.
+- **Colapsable:** su constructor es `Colapsable(titulo, abierto, clases)`, sin subtítulo. Toda la
+  cabecera es el botón de plegar y tiene estados hover y pulsado.
+- **Adaptación al tamaño:** USS no tiene consultas de medios. `ConsolaOperador` escucha
+  `GeometryChangedEvent` en la raíz y pone la clase `consola--estrecha` cuando el ancho lógico baja
+  de 1250 px (ventanas cuadradas o verticales; una pantalla 4:3 no llega a activarla). En ese modo
+  la columna derecha mide 312 px, se ocultan el subtítulo de la marca y la etiqueta ESPACIO del
+  botón de emergencia, y los avisos de la izquierda se estrechan a 320 px.
 
 ---
 
-## 9. Escenas de entorno (greybox)
+## 9. Escenas de entorno
 
-Construidas con figuras simples (greybox), como en la fase 1 del plan de trabajo. Cada una tiene un
+Las del edificio y el paisaje de fondo de la rueda y la tirolesa son greybox (figuras simples), como
+en la fase 1 del plan de trabajo. Cada una tiene un
 objeto raíz `Entorno` con `ParametrosEntorno` y `RutaEntorno`, una luz direccional y su cielo.
 No tienen cámara ni red.
 
-| Entorno | Altura (mín–máx, inicial) | Elevable / Soportes | Barandas | Superficie | Ruta | Paradas | Modo | Vehículo |
-|---|---|---|---|---|---|---|---|---|
-| **Edificio** | 0–40 m, 12 m | `Planta` (habitación + balcón) / `Torre` | Barandas del balcón | Piso del balcón | 6 m recta | Interior · Puerta del balcón · Borde del balcón | Sin giro, 0,6 m/s | — |
-| **Rueda de la fortuna** | 14–40 m, 15 m (eje) | `Rueda` (aro, radios, góndolas) / eje y dos patas | Barra de seguridad de la góndola | Piso de la góndola | Circunferencia de 12 m de radio (~75 m) | Embarque · Cima · Descenso | Sin giro (góndola nivelada), 1,2 m/s | Góndola del paciente |
-| **Acantilado** | 15–80 m, 40 m | `Cumbre` (plataformas, cable, ruta) / los dos acantilados | Barandas de la plataforma | Plataforma de salida | 68,6 m bajo el cable | Plataforma · Borde del acantilado · Mitad de la tirolesa · Otro lado | Sin giro, 1,2 m/s | Polea y arnés |
-| **Zona de calma** | fija en 0 | — | — | — | 1,5 m | Zona de calma | Sin giro, 0,5 m/s | — |
+| Entorno | Altura (mín–máx, inicial) | Elevable / Soportes | Barandas | Superficie | Ruta | Paradas | Vehículo |
+|---|---|---|---|---|---|---|---|
+| **Edificio** | 0–40 m, 12 m | `Planta` (habitación + balcón) / `Torre` | Barandas del balcón | Piso del balcón | 6 m recta | Interior · Puerta del balcón · Borde del balcón, 0,6 m/s | — |
+| **Rueda de la fortuna** | 1–41 m, 1 m (embarque); es el punto del giro donde se detiene la cabina | — / — | Baranda superior de la cabina del paciente | Piso de la cabina del paciente | Circunferencia por el piso de las cabinas (~125,6 m) | Embarque · Cima · Descenso, 1,2 m/s | Cabina del paciente |
+| **Acantilado** | 15–80 m, 40 m | `Cumbre` (acantilados, plataformas, cable, ruta) / — | Barandas de las dos plataformas | Piso de las dos plataformas | 68,6 m, 2,96 m bajo el cable | Plataforma · Borde del acantilado · Mitad de la tirolesa · Otro lado, 1,2 m/s | Polea y arnés |
+| **Zona de calma** | fija en 0 | — | — | — | 1,5 m | Zona de calma, 0,5 m/s | — |
 
 Detalles:
 - **Edificio:** ciudad alrededor (calle con líneas, árboles, autos, edificios, horizonte); la torre
   se estira con la altura y la planta del paciente sube encima. El balcón sobresale de la fachada,
   así que con el piso transparente se ve la calle debajo.
-- **Rueda de la fortuna:** el aro son 48 segmentos y la góndola del paciente recorre el círculo. El eje
-  y las patas se estiran con la altura, y la góndola cuelga derecha mientras se mueve.
-- **Acantilado:** la plataforma sobresale 3 m del borde; desde allí el paciente cruza colgado del
-  cable hasta el otro acantilado.
+- **Rueda de la fortuna:** modelo de tamaño fijo (eje a 23,5 m, radio 20 m, 16 cabinas) con las piezas
+  de `Assets/Modelos/RuedaFortuna.fbx` (Rotor, Soporte, Cabina, CabinaPiso, CabinaBarandas). El
+  paciente va dentro de su cabina: la ruta pasa por el piso de las cabinas, 2,5 m bajo el aro. La
+  rueda gira: el rotor sigue a la cabina del paciente y las cabinas cuelgan siempre derechas. No hay
+  `Elevable` ni `Soportes`.
+- **Acantilado:** piezas de `Assets/Modelos/Tirolesa.fbx` (Roca, PlataformaPiso, PlataformaEstructura,
+  PlataformaBarandas, Torre, Cable, Polea). Los acantilados son hijos de `Cumbre` y suben o bajan
+  enteros con la altura; lo que sobra queda bajo el suelo del valle. El cable baja 3 m entre los
+  pórticos y cuelga 1,5 m en el centro; la plataforma de llegada queda 2,67 m más abajo que la de
+  salida. Desde la plataforma el paciente cruza colgado del cable hasta el otro acantilado.
+- **Zona de calma:** usa `Assets/Modelos/ZonaCalma.fbx` (piezas Terreno, Arboles, Rocas, Banco, Lago),
+  con todo el paisaje ya colocado en el modelo. Terreno de 220 x 220 m, plano en un radio de 9 m
+  alrededor del paciente y con lomas hacia el borde que cierran el horizonte. Tiene 42 árboles de dos
+  tipos, 16 rocas, un banco y un lago. Materiales con textura: Pradera, Follaje, Corteza, Piedra y Madera.
 - Los objetos que no se mueven (ciudad, parque, paisaje) están marcados como estáticos para el
   *batching*; lo que sube con la altura no, porque se mueve.
 
 Los materiales están en `Escenas/Entornos/Materiales`. Los del piso son URP/Lit **transparentes**,
-que es lo que necesita `ParametrosEntorno` para cambiar la opacidad.
+que es lo que necesita `ParametrosEntorno` para cambiar la opacidad. Los materiales `Colina` y `Sol`
+se borraron.
 
 ---
 
@@ -478,13 +550,37 @@ que es lo que necesita `ParametrosEntorno` para cambiar la opacidad.
 
 | Opción | Qué hace |
 |---|---|
-| 1. Crear entornos de prueba (greybox) | Crea los entornos que no existan. **No toca** los que ya existen. |
-| 2. Crear escena del visor | Si no existe, copia `Scenes/SampleScene` a `Escenas/Visor_Inicio`, quita la ruta de prueba y la luz, y vacía la trayectoria de `RecorridoPaciente`. Siempre agrega o completa el objeto `SesionVisor` y activa el permiso de Internet de Android. |
+| 1. Crear entornos de prueba (greybox) | Crea los entornos que no existan. **No toca** los que ya existen. La rueda y la tirolesa se arman con las piezas de `Assets/Modelos` (función `Pieza`) y los materiales del proyecto que se llaman igual. |
+| 2. Crear escena del visor | Si no existe, copia `Scenes/SampleScene` a `Escenas/Visor_Inicio` y quita la ruta de prueba y la luz. Siempre agrega o completa el objeto `SesionVisor` y activa el permiso de Internet de Android. |
 | 3. Crear escena de la consola | Crea `Consola_Inicio` con sus cámaras, el `PanelSettings` y el objeto `Consola`. No toca una que ya exista. |
+| 4. Hornear iluminación de los entornos | Hornea los mapas de luz de lo que no se mueve en los cuatro entornos (modo mixto sustractivo, ajustes en `Escenas/Entornos/Iluminacion.lighting`). Lo que sube, gira o viaja con el paciente sigue con luz en tiempo real. Repetirlo después de regenerar un entorno. |
 | Escenas del build → Visor (Android) / Consola (Windows) | Deja la lista global de escenas con la escena de inicio + los 4 entornos (alternativa a los Build Profiles). |
 
-Las escenas ya están creadas; el menú sirve para regenerarlas si se borran. La opción *Configurar
-recorrido del paciente* ya existía (`ConfiguradorRecorrido.cs`) y sigue igual.
+Las escenas ya están creadas; el menú sirve para regenerarlas si se borran. Para regenerar una
+escena de entorno hay que borrar su archivo `.unity` con Unity cerrado, conservando el `.meta`, y
+volver a ejecutar el menú; después hay que comprobar que la escena sigue en la lista de escenas del
+build (*VRET → Escenas del build*). La opción *Configurar recorrido del paciente*
+(`ConfiguradorRecorrido.cs`) ya no crea ruta de prueba ni marcadores: solo arma `PortadorPaciente`,
+`AjusteCalibracion` y `Camera Rig`.
+
+### Modelos (Blender)
+
+Las piezas de la rueda, la tirolesa y la zona de calma se generan con Blender sin interfaz:
+
+```
+blender --background --python Assets/Modelos/Fuente~/generar_modelos.py -- Assets/Modelos
+```
+
+El mismo script genera los cinco PNG de `Assets/Modelos/Texturas`. Todas las piezas de los FBX llevan
+UV por proyección (2 m por repetición; 5 m en el terreno). En `ConstructorVRET`,
+`Mat(nombre, color, textura: "X")` asigna la textura y deja el color base en blanco. Solo la zona de
+calma usa texturas por ahora.
+
+Los cuatro bucles de sonido se sintetizan con `Assets/Resources/Ambiente/Fuente~/generar_ambiente.py`,
+que se ejecuta con el Python de Blender. Son WAV mono de 32 kHz y 24 s.
+
+Unity no importa las carpetas `Fuente~` (terminan en `~`). Las medidas de la rueda y del cable están
+repetidas en el script de Blender y en `ConstructorVRET.cs`: si se cambian, hay que cambiarlas en los dos.
 
 ### Qué contiene cada escena de inicio
 
@@ -527,7 +623,7 @@ recorrido del paciente* ya existía (`ConfiguradorRecorrido.cs`) y sigue igual.
 | Archivo | Cambio |
 |---|---|
 | `Scripts/Recorrido/` → `Scripts/Visor/Recorrido/` | Movido con `git mv` (conserva historial y GUID; las escenas no pierden referencias). |
-| `RecorridoPaciente.cs` | 1) El enum `ModoRotacion` se movió a `Comun/RutaEntorno.cs` (los valores guardados no cambian). 2) Nuevas propiedades de solo lectura para la telemetría: `Avanzando`, `TieneDestinoPendiente`, `ParadaDestino`, `UltimaParada`. El movimiento no cambió. |
+| `RecorridoPaciente.cs` | 1) Se eliminó el enum `ModoRotacion`: el paciente nunca gira con la ruta. 2) Sin campos serializados de trayectoria ni paradas, ni eventos `UnityEvent`. 3) Nuevas propiedades de solo lectura para la telemetría: `Avanzando`, `TieneDestinoPendiente`, `ParadaDestino`, `UltimaParada`. |
 | `Plugins/Android/AndroidManifest.xml` | Se agregó `<uses-permission android:name="android.permission.INTERNET" />` para poder abrir sockets en el Quest. |
 | `Scenes/SampleScene.unity` | Sin cambios (sigue siendo la escena de pruebas original). |
 
@@ -547,6 +643,19 @@ No se hizo ningún commit.
    34 m (se vio el cambio gradual) → rueda de la fortuna avanzando → acantilado hacia la mitad de la
    tirolesa → emergencia → pantalla Pacientes → finalizar sesión (CSV guardado) → Registro.
    Se revisaron capturas de cada paso.
+
+### Pruebas
+
+`Assets/Pruebas/PruebaSesionVisor.cs` (PlayMode) hace de consola por TCP contra `Visor_Inicio` y
+comprueba que la cabina sube a 15 m y se detiene, que el visor frena al callar la consola, que
+ignora un entorno desconocido, que la emergencia lleva a la zona de calma, que se carga el sonido del
+entorno y que, con el `ClienteConsola` real, un congelamiento de 1,5 s del programa no frena al
+paciente. Se ejecuta en
+*Window → General → Test Runner → PlayMode*, sin el visor puesto. `PruebaDatosConsola.cs`, en la
+misma carpeta, comprueba qué códigos de paciente se aceptan y el nombre del CSV.
+`PruebaPantallaSesion.cs` (PlayMode) carga `Consola_Inicio` y comprueba el acordeón y las tres
+pestañas. Con la variable de entorno `VRET_CAPTURAS` apuntando a una carpeta guarda además capturas
+PNG de la consola en 1440x900, 1920x1080, 1024x768, 900x900 y 2560x1080. Son 10 pruebas en total.
 
 **Lo que todavía no se probó:**
 - Un build en el Quest con seguimiento real de la cabeza (en la prueba el visor corrió en el PC
@@ -583,7 +692,8 @@ iluminación en esa escena.
 
 ## 15. Pendientes y limitaciones conocidas
 
-- Los entornos son greybox; faltan los modelos de Blender, texturas e iluminación horneada.
+- La rueda, la tirolesa y la zona de calma ya tienen modelo propio. En greybox quedan el edificio y el paisaje de fondo de la rueda y la tirolesa (árboles de esferas, montañas). La iluminación de lo que no se mueve está horneada (menú 4); lo que sube, gira o viaja con el paciente usa luz en tiempo real. Faltan las texturas en los demás entornos.
+- El sonido ambiental no está espacializado ni validado al oído.
 - La jerarquía de 7 peldaños y los rangos de altura son valores iniciales para calibrar.
 - La conexión no tiene autenticación: cualquier consola en la misma red puede conectarse al visor.
   Para un consultorio en una red privada es aceptable; si se usa en una red compartida, conviene

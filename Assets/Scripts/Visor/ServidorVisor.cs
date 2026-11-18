@@ -13,7 +13,8 @@ namespace VRET
     /// Lado de red del visor:
     ///   • anuncia su presencia en la red local (baliza UDP cada segundo),
     ///   • acepta la conexión TCP de la consola (una a la vez; una nueva reemplaza a la anterior),
-    ///   • responde los ping y entrega el resto de los comandos a quien se suscriba a alRecibirComando.
+    ///   • responde los ping y entrega el resto de los comandos a quien se suscriba a alRecibirComando,
+    ///   • da la consola por perdida si pasa un segundo sin recibir nada de ella.
     /// </summary>
     public class ServidorVisor : MonoBehaviour
     {
@@ -28,14 +29,18 @@ namespace VRET
         byte[] mensajeBaliza;
         float proximaBaliza;
         int balizasEnviadas;
+        float ultimaSenal;
         volatile bool activo;
 
         /// <summary>Se dispara en el hilo principal por cada comando recibido (salvo los ping).</summary>
         public event Action<Comando> alRecibirComando;
 
         public string NombreVisor => nombreVisor;
-        public bool ConsolaConectada => consola != null && consola.Abierta;
-        public string DireccionConsola => consola != null ? consola.Remoto : "";
+        /// <summary>
+        /// Se calcula en Update, después de leer lo que llegó: así un fotograma lento del visor,
+        /// con los pings esperando en la cola, no se confunde con el silencio de la consola.
+        /// </summary>
+        public bool ConsolaConectada { get; private set; }
 
         void OnEnable()
         {
@@ -63,6 +68,7 @@ namespace VRET
             lock (candado) { pendiente?.Close(); pendiente = null; }
             consola?.Cerrar();
             consola = null;
+            ConsolaConectada = false;
             baliza?.Close();
             baliza = null;
         }
@@ -95,6 +101,7 @@ namespace VRET
             {
                 consola?.Cerrar();
                 consola = new ConexionTcp(nuevo);
+                ultimaSenal = Time.unscaledTime;
                 Debug.Log("[VRET] Consola conectada desde " + consola.Remoto);
             }
 
@@ -108,6 +115,8 @@ namespace VRET
                 }
             }
 
+            ConsolaConectada = consola != null && Time.unscaledTime - ultimaSenal < Protocolo.SegundosSinSenal;
+
             if (Time.unscaledTime >= proximaBaliza)
             {
                 proximaBaliza = Time.unscaledTime + Protocolo.SegundosEntreBalizas;
@@ -117,6 +126,7 @@ namespace VRET
 
         void Procesar(string linea)
         {
+            ultimaSenal = Time.unscaledTime;
             if (Protocolo.TipoDe(linea) != Protocolo.TipoComando) return;
             Comando comando = JsonUtility.FromJson<Comando>(linea);
             if (comando == null || string.IsNullOrEmpty(comando.accion)) return;

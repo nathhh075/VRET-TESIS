@@ -39,11 +39,8 @@ namespace VRET
         public int SudsUltimo { get; private set; } = -1;
         public int PeldanoMaximo { get; private set; }
         public bool Activa => !Fin.HasValue;
-        public string ArchivoGuardado { get; private set; } = "";
 
         public float Segundos => (float)((Fin ?? DateTime.Now) - Inicio).TotalSeconds;
-
-        public event Action<Evento> alAnotar;
 
         public RegistroSesion(string codigoPaciente)
         {
@@ -55,8 +52,7 @@ namespace VRET
         public void Anotar(string tipo, string detalle, int suds = -1)
         {
             if (!Activa) return;
-            var evento = new Evento { segundos = Segundos, tipo = tipo, detalle = detalle, suds = suds };
-            eventos.Add(evento);
+            eventos.Add(new Evento { segundos = Segundos, tipo = tipo, detalle = detalle, suds = suds });
 
             if (suds >= 0)
             {
@@ -64,7 +60,6 @@ namespace VRET
                 SudsMaximo = Math.Max(SudsMaximo, suds);
                 SudsUltimo = suds;
             }
-            alAnotar?.Invoke(evento);
         }
 
         /// <summary>Anota que se alcanzó un peldaño (1…7).</summary>
@@ -81,14 +76,15 @@ namespace VRET
         public string GuardarCsv(string carpeta)
         {
             Directory.CreateDirectory(carpeta);
-            string nombre = CodigoPaciente + "_" + Inicio.ToString("yyyy-MM-dd_HH-mm", CultureInfo.InvariantCulture) + ".csv";
-            string ruta = Path.Combine(carpeta, nombre);
+            // El código lo escribe el operador: puede traer caracteres que un nombre de archivo o el CSV no admiten.
+            string codigo = string.Join("_", CodigoPaciente.Split(Path.GetInvalidFileNameChars())).Replace(';', '_');
+            string ruta = Path.Combine(carpeta, codigo + "_" + Inicio.ToString("yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture) + ".csv");
 
             var texto = new StringBuilder();
             texto.AppendLine("paciente;fecha;tiempo_s;tiempo;tipo;detalle;suds");
             foreach (var evento in eventos)
             {
-                texto.Append(CodigoPaciente).Append(';')
+                texto.Append(codigo).Append(';')
                      .Append(Inicio.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).Append(';')
                      .Append(evento.segundos.ToString("0.0", CultureInfo.InvariantCulture)).Append(';')
                      .Append(FormatoTiempo(evento.segundos)).Append(';')
@@ -98,7 +94,6 @@ namespace VRET
                      .AppendLine();
             }
             File.WriteAllText(ruta, texto.ToString(), new UTF8Encoding(true));
-            ArchivoGuardado = ruta;
             return ruta;
         }
 

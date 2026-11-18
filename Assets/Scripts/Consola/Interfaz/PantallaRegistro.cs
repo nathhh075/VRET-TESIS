@@ -106,13 +106,7 @@ namespace VRET
             }
         }
 
-        void Guardar()
-        {
-            var sesion = consola.Sesion;
-            if (sesion == null) return;
-            string ruta = sesion.GuardarCsv(consola.CarpetaSesiones);
-            consola.Avisar(TipoAlerta.Exito, "Registro guardado", ruta);
-        }
+        void Guardar() => consola.GuardarRegistro("Registro guardado");
 
         void AbrirCarpeta()
         {

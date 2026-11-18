@@ -93,7 +93,6 @@ namespace VRET
         bool habilitado = true;
 
         public event Action<bool> alCambiar;
-        public bool Valor => valor;
 
         public Interruptor(string etiqueta)
         {
@@ -131,13 +130,12 @@ namespace VRET
     }
 
     /// <summary>
-    /// Ajuste fino: etiqueta, valor, pista con relleno y perilla, y el rango debajo.
+    /// Ajuste fino: etiqueta, valor y pista con relleno y perilla.
     /// alCambiar se dispara mientras se arrastra; alSoltar, una vez al soltar (para el registro).
     /// </summary>
     public class Deslizante : VisualElement
     {
         readonly Label valorTexto;
-        readonly Label rangoTexto;
         readonly VisualElement area;
         readonly VisualElement relleno;
         readonly VisualElement perilla;
@@ -149,8 +147,6 @@ namespace VRET
 
         public event Action<float> alCambiar;
         public event Action<float> alSoltar;
-        public float Valor => valor;
-        public bool Arrastrando => arrastrando;
 
         public Deslizante(string etiqueta, float minimo, float maximo, float paso, Func<float, string> formato)
         {
@@ -173,9 +169,6 @@ namespace VRET
             area.Add(perilla);
             Add(area);
 
-            rangoTexto = Ui.Texto("", "ajuste__rango");
-            Add(rangoTexto);
-
             area.RegisterCallback<PointerDownEvent>(AlPresionar);
             area.RegisterCallback<PointerMoveEvent>(AlMover);
             area.RegisterCallback<PointerUpEvent>(AlLevantar);
@@ -190,7 +183,6 @@ namespace VRET
             minimo = nuevoMinimo;
             maximo = Mathf.Max(nuevoMaximo, nuevoMinimo + 0.0001f);
             paso = nuevoPaso;
-            rangoTexto.text = "Rango " + formato(minimo) + " – " + formato(maximo);
             Fijar(valor);
         }
 
@@ -334,21 +326,25 @@ namespace VRET
 
         public bool Abierto { get; private set; }
 
-        public Colapsable(string tituloTexto, string subtitulo, bool abierto, params string[] clases)
+        /// <summary>El operador abrió la tarjeta con un clic en su cabecera (no se dispara con Fijar).</summary>
+        public event Action alAbrir;
+
+        public Colapsable(string tituloTexto, bool abierto, params string[] clases)
         {
             AddToClassList("colapsable");
             foreach (var clase in clases) AddToClassList(clase);
 
             var cabecera = Ui.Caja("colapsable__cabecera");
-            var textos = Ui.Caja("colapsable__textos");
             titulo = Ui.Texto(tituloTexto, "colapsable__titulo");
-            textos.Add(titulo);
-            if (!string.IsNullOrEmpty(subtitulo)) textos.Add(Ui.Texto(subtitulo, "colapsable__subtitulo"));
-            cabecera.Add(textos);
+            cabecera.Add(titulo);
             cabecera.Add(Ui.Espaciador());
             alternar = Ui.Texto("", "colapsable__alternar");
             cabecera.Add(alternar);
-            cabecera.RegisterCallback<ClickEvent>(_ => Fijar(!Abierto));
+            cabecera.RegisterCallback<ClickEvent>(_ =>
+            {
+                Fijar(!Abierto);
+                if (Abierto) alAbrir?.Invoke();
+            });
             Add(cabecera);
 
             Cuerpo = Ui.Caja("colapsable__cuerpo");

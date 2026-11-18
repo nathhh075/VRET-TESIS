@@ -1,91 +1,51 @@
 using System.Collections;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Events;
-using UnityEngine.Serialization;
 using UnityEngine.Splines;
-using VRET;
 
 /// <summary>
-/// Desplaza al paciente (el Camera Rig completo) a lo largo de una SplineContainer.
-/// El paciente no tiene control locomotor: solo el operador (vía red) o la lógica de
-/// sesión invocan los métodos públicos. El seguimiento de cabeza 6DoF se conserva intacto,
-/// de modo que el paciente puede mirar alrededor e inclinarse físicamente.
+/// Desplaza al paciente (el Camera Rig completo) a lo largo de la ruta del entorno cargado.
+/// El paciente no tiene control locomotor: solo la sesión (por orden de la consola) invoca
+/// los métodos públicos. El seguimiento de cabeza 6DoF se conserva intacto.
 ///
 /// Jerarquía esperada:
 ///   PortadorPaciente            ← este script (se mueve por la spline)
 ///     └ AjusteCalibracion       ← lo ajusta Calibrar()
 ///         └ [BuildingBlock] Camera Rig
 ///             └ TrackingSpace → CenterEyeAnchor
-///
-/// Requiere el paquete com.unity.splines. El modo de rotación (ModoRotacion) está en
-/// Scripts/Comun/RutaEntorno.cs porque cada entorno declara el suyo.
 /// </summary>
 public class RecorridoPaciente : MonoBehaviour
 {
-    [Header("Trayectoria")]
-    [FormerlySerializedAs("path")]
-    [SerializeField] SplineContainer trayectoria;
-    [Tooltip("Paradas en metros desde el inicio de la spline (p. ej. el borde del balcón).")]
-    [FormerlySerializedAs("stopsMeters")]
-    [SerializeField] float[] paradasMetros = new float[0];
-
     [Header("Cinemática (valores iniciales; calibrar con SSQ)")]
     [Tooltip("Velocidad de crucero en m/s.")]
-    [FormerlySerializedAs("cruiseSpeed")]
     [SerializeField, Range(0.1f, 10f)] float velocidadCrucero = 1.0f;
     [Tooltip("Tope de velocidad que el operador no puede superar, en m/s.")]
-    [FormerlySerializedAs("maxAllowedSpeed")]
     [SerializeField, Range(0.1f, 15f)] float velocidadMaximaPermitida = 3.0f;
     [Tooltip("Aceleración y frenado en m/s². Valores bajos reducen el mareo.")]
-    [FormerlySerializedAs("acceleration")]
     [SerializeField, Range(0.05f, 3f)] float aceleracion = 0.5f;
 
-    [Header("Rotación")]
-    [FormerlySerializedAs("rotationMode")]
-    [SerializeField] ModoRotacion modoRotacion = ModoRotacion.SinGiro;
-    [Tooltip("Velocidad angular máxima en el modo Giro Horizontal, en grados/s.")]
-    [FormerlySerializedAs("maxYawSpeed")]
-    [SerializeField, Range(5f, 90f)] float velocidadGiroMaxima = 20f;
-    [Tooltip("En el modo Giro Completo ignora el alabeo (roll) de la vía para mantener el horizonte nivelado.")]
-    [FormerlySerializedAs("keepHorizonLevel")]
-    [SerializeField] bool mantenerHorizonteNivelado = true;
-
     [Header("Calibración de posición del paciente")]
-    [FormerlySerializedAs("calibrationOffset")]
     [SerializeField] Transform ajusteCalibracion;
     [Tooltip("CenterEyeAnchor del Camera Rig.")]
-    [FormerlySerializedAs("centerEye")]
     [SerializeField] Transform ojoCentral;
-    [FormerlySerializedAs("calibrateOnStart")]
     [SerializeField] bool calibrarAlIniciar = true;
 
-    [Header("Eventos (para retroalimentar al operador y registrar la sesión)")]
-    [FormerlySerializedAs("onStopReached")]
-    public UnityEvent<int> alLlegarAParada = new UnityEvent<int>();
-    [FormerlySerializedAs("onEndReached")]
-    public UnityEvent alLlegarAlFinal = new UnityEvent();
-    [FormerlySerializedAs("onProgress")]
-    public UnityEvent<float> alCambiarProgreso = new UnityEvent<float>();
-
+    SplineContainer trayectoria;
+    float[] paradasMetros = new float[0];
     float distancia;           // metros recorridos (sin acotar en spline cerrada)
     float velocidad;           // m/s con signo
-    float distanciaDestino;    // destino actual en metros
-    bool avanzando;            // true = avanzando hacia el destino; false = pausado/detenido
+    float distanciaDestino;
+    float frenado;             // m/s² con que se detiene cuando no avanza
+    bool avanzando;            // false = pausado o detenido
     bool destinoPendiente;     // hay un destino que Reanudar() puede retomar
     int paradaPendiente = -1;
     float longitud;
     bool cerrada;
     bool suscritoARecentrado;
 
-    public int CantidadParadas => paradasMetros != null ? paradasMetros.Length : 0;
     public float VelocidadCrucero => velocidadCrucero;
     public float DistanciaMetros => cerrada ? Mathf.Repeat(distancia, longitud) : distancia;
     public float LongitudMetros => longitud;
-    public float Progreso => longitud > 0f ? DistanciaMetros / longitud : 0f;
-    public float VelocidadActual => Mathf.Abs(velocidad);
-    public bool EnMovimiento => Mathf.Abs(velocidad) > 0.001f;
-    /// <summary>true mientras viaja hacia un destino (false si está pausado o detenido).</summary>
     public bool Avanzando => avanzando;
     /// <summary>Hay un destino que Reanudar() puede retomar (es decir, está en pausa).</summary>
     public bool TieneDestinoPendiente => destinoPendiente;
@@ -94,13 +54,10 @@ public class RecorridoPaciente : MonoBehaviour
     /// <summary>Última parada alcanzada, o -1.</summary>
     public int UltimaParada { get; private set; } = -1;
 
-    // Start, OnDestroy, Update y OnDrawGizmosSelected conservan su nombre en inglés:
-    // Unity los reconoce y los llama por ese nombre exacto.
+    float InicioVuelta => Mathf.Floor(distancia / longitud) * longitud;
+
     IEnumerator Start()
     {
-        ActualizarTrayectoria();
-        AplicarPose(0f, girarDeInmediato: true);
-
         if (calibrarAlIniciar && ojoCentral != null && ajusteCalibracion != null)
         {
             // Espera a que el seguimiento entregue una pose válida (máx. 3 s).
@@ -127,84 +84,64 @@ public class RecorridoPaciente : MonoBehaviour
             OVRManager.display.RecenteredPose -= Calibrar;
     }
 
-    /// <summary>Recalcula la longitud y el tipo de spline. Llamar si se cambia la trayectoria en ejecución.</summary>
-    public void ActualizarTrayectoria()
-    {
-        if (trayectoria == null) return;
-        longitud = trayectoria.CalculateLength();
-        cerrada = trayectoria.Spline.Closed;
-    }
-
-    /// <summary>Asigna otra trayectoria (p. ej. al cambiar de nivel de la jerarquía de exposición).</summary>
-    public void CambiarTrayectoria(SplineContainer nuevaTrayectoria, float[] nuevasParadasMetros, ModoRotacion modo)
+    /// <summary>Pone al paciente, detenido, al inicio de la ruta de un entorno.</summary>
+    public void CambiarTrayectoria(SplineContainer nuevaTrayectoria, float[] nuevasParadasMetros)
     {
         trayectoria = nuevaTrayectoria;
         paradasMetros = nuevasParadasMetros ?? new float[0];
-        modoRotacion = modo;
+        longitud = trayectoria != null ? trayectoria.CalculateLength() : 0f;
+        cerrada = trayectoria != null && trayectoria.Spline.Closed;
         distancia = 0f;
         velocidad = 0f;
         avanzando = false;
         destinoPendiente = false;
         paradaPendiente = -1;
         UltimaParada = -1;
-        ActualizarTrayectoria();
-        AplicarPose(0f, girarDeInmediato: true);
+        AplicarPose(orientar: true);
     }
-
-    // ───────────── API para la consola del operador ─────────────
 
     /// <summary>Avanza hasta el final (o en bucle indefinido si la spline es cerrada).</summary>
-    public void Avanzar()
-    {
-        paradaPendiente = -1;
-        distanciaDestino = cerrada ? float.PositiveInfinity : longitud;
-        avanzando = true;
-        destinoPendiente = true;
-    }
+    public void Avanzar() => Viajar(cerrada ? float.PositiveInfinity : longitud, -1);
 
     /// <summary>Viaja con frenado suave hasta la parada indicada.</summary>
     public void IrAParada(int indice)
     {
         if (indice < 0 || indice >= paradasMetros.Length) return;
         float parada = Mathf.Clamp(paradasMetros[indice], 0f, longitud);
-
         if (cerrada)
         {
             // Próxima aparición de la parada hacia adelante.
-            float inicioVuelta = Mathf.Floor(distancia / longitud) * longitud;
-            float candidata = inicioVuelta + parada;
-            if (candidata < distancia - 0.01f) candidata += longitud;
-            distanciaDestino = candidata;
+            parada += InicioVuelta;
+            if (parada < distancia - 0.01f) parada += longitud;
         }
-        else
-        {
-            distanciaDestino = parada;
-        }
-        paradaPendiente = indice;
-        avanzando = true;
-        destinoPendiente = true;
+        Viajar(parada, indice);
     }
 
-    /// <summary>Viaja hasta una distancia arbitraria (en metros) sobre una spline abierta.</summary>
-    public void IrADistancia(float metros)
-    {
-        distanciaDestino = Mathf.Clamp(metros, 0f, longitud);
-        paradaPendiente = -1;
-        avanzando = true;
-        destinoPendiente = true;
-    }
+    /// <summary>Viaja hasta una distancia de la ruta, en metros (dentro de la vuelta actual si es cerrada).</summary>
+    public void IrADistancia(float metros) =>
+        Viajar(Mathf.Clamp(metros, 0f, longitud) + (cerrada ? InicioVuelta : 0f), -1);
 
-    /// <summary>Retirada: regresa al inicio de la trayectoria (o al inicio de la vuelta actual).</summary>
-    public void RegresarAlInicio()
+    /// <summary>Retirada: regresa al inicio de la trayectoria (en una ruta cerrada, por el lado más corto).</summary>
+    public void RegresarAlInicio() => Viajar(cerrada ? Mathf.Round(distancia / longitud) * longitud : 0f, -1);
+
+    void Viajar(float destino, int parada)
     {
-        distanciaDestino = cerrada ? Mathf.Floor(distancia / longitud) * longitud : 0f;
-        paradaPendiente = -1;
+        if (longitud <= 0f) return;
+        distanciaDestino = destino;
+        paradaPendiente = parada;
         avanzando = true;
         destinoPendiente = true;
     }
 
     /// <summary>Frena suavemente hasta detenerse. Reanudar() retoma el mismo destino.</summary>
-    public void Pausar() { avanzando = false; }
+    public void Pausar() => FrenarEn(float.PositiveInfinity);
+
+    /// <summary>Como Pausar(), pero se detiene en 'segundos' como máximo aunque el frenado sea más brusco.</summary>
+    public void FrenarEn(float segundos)
+    {
+        avanzando = false;
+        frenado = Mathf.Max(aceleracion, Mathf.Abs(velocidad) / segundos);
+    }
 
     public void Reanudar() { if (destinoPendiente) avanzando = true; }
 
@@ -249,8 +186,6 @@ public class RecorridoPaciente : MonoBehaviour
         ajusteCalibracion.localPosition = new Vector3(-cabezaGirada.x, 0f, -cabezaGirada.z);
     }
 
-    // ───────────── Integración por fotograma ─────────────
-
     void Update()
     {
         if (trayectoria == null || longitud <= 0f) return;
@@ -276,7 +211,7 @@ public class RecorridoPaciente : MonoBehaviour
         }
         else
         {
-            velocidad = Mathf.MoveTowards(velocidad, 0f, aceleracion * dt);
+            velocidad = Mathf.MoveTowards(velocidad, 0f, frenado * dt);
         }
 
         float paso = velocidad * dt;
@@ -294,83 +229,28 @@ public class RecorridoPaciente : MonoBehaviour
             distancia = Mathf.Clamp(distancia, 0f, longitud);
         }
 
-        AplicarPose(dt, girarDeInmediato: false);
-        alCambiarProgreso.Invoke(Progreso);
+        AplicarPose(orientar: false);
     }
 
     void Llegar()
     {
         avanzando = false;
         destinoPendiente = false;
-        if (paradaPendiente >= 0)
-        {
-            int alcanzada = paradaPendiente;
-            paradaPendiente = -1;
-            UltimaParada = alcanzada;
-            alLlegarAParada.Invoke(alcanzada);
-        }
-        else if (!cerrada && distancia >= longitud)
-        {
-            alLlegarAlFinal.Invoke();
-        }
+        if (paradaPendiente < 0) return;
+        UltimaParada = paradaPendiente;
+        paradaPendiente = -1;
     }
 
-    void AplicarPose(float dt, bool girarDeInmediato)
+    void AplicarPose(bool orientar)
     {
         if (trayectoria == null || longitud <= 0f) return;
+        if (!trayectoria.Evaluate(DistanciaMetros / longitud, out float3 posicion, out float3 tangente, out _)) return;
+        transform.position = posicion;
+        if (!orientar) return;
 
-        float t = DistanciaMetros / longitud;
-        float3 posicion, tangente, arriba;
-        if (!trayectoria.Evaluate(t, out posicion, out tangente, out arriba)) return;
-
-        transform.position = (Vector3)posicion;
-
-        Vector3 frente = (Vector3)tangente;
-        if (frente.sqrMagnitude < 1e-8f) return;
-        frente.Normalize();
-
-        switch (modoRotacion)
-        {
-            case ModoRotacion.SinGiro:
-                // Solo se orienta una vez (al inicio) hacia la dirección de la trayectoria.
-                if (girarDeInmediato) transform.rotation = MirarHorizontal(frente, transform.rotation);
-                break;
-
-            case ModoRotacion.GiroHorizontal:
-            {
-                Quaternion objetivo = MirarHorizontal(frente, transform.rotation);
-                transform.rotation = girarDeInmediato
-                    ? objetivo
-                    : Quaternion.RotateTowards(transform.rotation, objetivo, velocidadGiroMaxima * dt);
-                break;
-            }
-
-            case ModoRotacion.GiroCompleto:
-            {
-                Vector3 arribaRef = mantenerHorizonteNivelado ? Vector3.up : ((Vector3)arriba).normalized;
-                // Evita la degeneración de LookRotation en tramos verticales.
-                if (Mathf.Abs(Vector3.Dot(frente, arribaRef)) > 0.99f) arribaRef = ((Vector3)arriba).normalized;
-                transform.rotation = Quaternion.LookRotation(frente, arribaRef);
-                break;
-            }
-        }
-    }
-
-    static Quaternion MirarHorizontal(Vector3 frente, Quaternion respaldo)
-    {
+        // El paciente nunca gira con la ruta (conflicto visuovestibular): solo se orienta al cargarla.
+        Vector3 frente = tangente;
         frente.y = 0f;
-        return frente.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(frente.normalized, Vector3.up) : respaldo;
+        if (frente.sqrMagnitude > 1e-6f) transform.rotation = Quaternion.LookRotation(frente.normalized, Vector3.up);
     }
-
-#if UNITY_EDITOR
-    void OnDrawGizmosSelected()
-    {
-        if (trayectoria == null || paradasMetros == null) return;
-        float largo = trayectoria.CalculateLength();
-        if (largo <= 0f) return;
-        Gizmos.color = Color.cyan;
-        foreach (float p in paradasMetros)
-            Gizmos.DrawWireSphere((Vector3)trayectoria.EvaluatePosition(Mathf.Clamp01(p / largo)), 0.3f);
-    }
-#endif
 }

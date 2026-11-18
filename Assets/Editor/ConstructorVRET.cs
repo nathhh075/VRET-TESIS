@@ -14,7 +14,8 @@ using VRET;
 /// Menú de editor VRET → arma la estructura de escenas del proyecto:
 ///
 ///   Assets/Escenas/Entornos/  Edificio, RuedaFortuna, Acantilado, ZonaCalma
-///                             (geometría greybox, ruta y ParametrosEntorno; sin cámara ni red)
+///                             (geometría, ruta y ParametrosEntorno; sin cámara ni red). La rueda y
+///                             la tirolesa usan los modelos de Assets/Modelos.
 ///   Assets/Escenas/Visor_Inicio.unity     Camera Rig + servidor + sesión del visor
 ///   Assets/Escenas/Consola_Inicio.unity   cámara réplica + interfaz + cliente
 ///
@@ -26,12 +27,13 @@ public static class ConstructorVRET
 {
     const string CarpetaEscenas = "Assets/Escenas";
     const string CarpetaMateriales = "Assets/Escenas/Entornos/Materiales";
+    const string CarpetaModelos = "Assets/Modelos";
     const string EscenaVisor = "Assets/Escenas/Visor_Inicio.unity";
     const string EscenaConsola = "Assets/Escenas/Consola_Inicio.unity";
     const string EscenaOrigenVisor = "Assets/Scenes/SampleScene.unity";
     const string CarpetaInterfaz = "Assets/Scripts/Consola/Interfaz";
 
-    // ───────────────────────── Menú ─────────────────────────
+    // Menú
 
     [MenuItem("VRET/1. Crear entornos de prueba (greybox)", priority = 100)]
     static void MenuEntornos()
@@ -52,6 +54,13 @@ public static class ConstructorVRET
     {
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
         Informar("Escena de la consola", CrearEscenaConsola());
+    }
+
+    [MenuItem("VRET/4. Hornear iluminación de los entornos", priority = 103)]
+    static void MenuHornear()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        Informar("Iluminación", HornearIluminacion());
     }
 
     [MenuItem("VRET/Escenas del build/Visor (Android)", priority = 200)]
@@ -83,7 +92,7 @@ public static class ConstructorVRET
         return "Lista de escenas del build: " + Path.GetFileNameWithoutExtension(escenaInicio) + " + los 4 entornos.";
     }
 
-    // ───────────────────────── Entornos ─────────────────────────
+    // Entornos
 
     public static string CrearEntornos()
     {
@@ -122,6 +131,7 @@ public static class ConstructorVRET
         luz.intensity = 1.2f;
         luz.color = new Color(1f, 0.96f, 0.9f);
         luz.shadows = LightShadows.Soft;
+        luz.lightmapBakeType = LightmapBakeType.Mixed;   // lista para VRET → 4. Hornear iluminación
         luz.transform.rotation = Quaternion.Euler(50f, -35f, 0f);
 
         RenderSettings.skybox = AssetDatabase.GetBuiltinExtraResource<Material>("Default-Skybox.mat");
@@ -130,6 +140,58 @@ public static class ConstructorVRET
         RenderSettings.ambientEquatorColor = new Color(0.62f, 0.66f, 0.68f);
         RenderSettings.ambientGroundColor = new Color(0.36f, 0.38f, 0.36f);
         RenderSettings.sun = luz;
+    }
+
+    /// <summary>
+    /// Hornea la luz de lo que no se mueve (suelo, ciudad, parque, paisaje). Lo que sube, gira o
+    /// viaja con el paciente sigue con luz en tiempo real, porque su sombra cambia con la altura.
+    /// Hay que repetirlo después de regenerar un entorno.
+    /// </summary>
+    public static string HornearIluminacion()
+    {
+        // Las piezas fijas de estos modelos necesitan un segundo canal UV para el mapa de luz.
+        foreach (var modelo in new[] { "RuedaFortuna", "ZonaCalma" })
+        {
+            var importador = (ModelImporter)AssetImporter.GetAtPath(CarpetaModelos + "/" + modelo + ".fbx");
+            if (importador.generateSecondaryUV) continue;
+            importador.generateSecondaryUV = true;
+            importador.SaveAndReimport();
+        }
+
+        const string rutaAjustes = "Assets/Escenas/Entornos/Iluminacion.lighting";
+        var ajustes = AssetDatabase.LoadAssetAtPath<LightingSettings>(rutaAjustes);
+        if (ajustes == null)
+        {
+            ajustes = new LightingSettings
+            {
+                bakedGI = true,
+                realtimeGI = false,
+                // Sustractivo es el modo más barato en el visor: lo fijo no gasta luz ni sombra en tiempo real.
+                mixedBakeMode = MixedLightingMode.Subtractive,
+                lightmapper = LightingSettings.Lightmapper.ProgressiveGPU,
+                lightmapResolution = 2f,
+                lightmapMaxSize = 2048,
+                directionalityMode = LightmapsMode.NonDirectional,
+                ao = true,
+                aoMaxDistance = 2f,
+                directSampleCount = 32,
+                indirectSampleCount = 256,
+                environmentSampleCount = 128,
+                maxBounces = 2
+            };
+            AssetDatabase.CreateAsset(ajustes, rutaAjustes);
+        }
+
+        foreach (var entorno in CatalogoEntornos.Todos)
+        {
+            Scene escena = EditorSceneManager.OpenScene(CatalogoEntornos.Ruta(entorno), OpenSceneMode.Single);
+            foreach (var luz in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
+                if (luz.type == LightType.Directional) luz.lightmapBakeType = LightmapBakeType.Mixed;
+            Lightmapping.lightingSettings = ajustes;
+            if (!Lightmapping.Bake()) return "No se pudo hornear la iluminación de " + entorno + ".";
+            EditorSceneManager.SaveScene(escena);
+        }
+        return "Iluminación horneada en los " + CatalogoEntornos.Todos.Length + " entornos.";
     }
 
     // Primer nivel: edificio con habitación, puerta y balcón. La planta sube con la altura.
@@ -220,29 +282,26 @@ public static class ConstructorVRET
             new Vector3(0f, 0f, -4.5f), new Vector3(0f, 0f, -0.6f), new Vector3(0f, 0f, 1.5f));
 
         var entorno = raiz.gameObject;
-        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Edificio", planta, new[] { soporteTorre },
+        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), planta, new[] { soporteTorre },
             0f, 40f, 12f, new[] { barandas.gameObject }, new Renderer[] { pisoBalcon.GetComponent<Renderer>() });
-        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 0.6f, null,
+        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, 0.6f, null,
             ("Interior", 0), ("Puerta del balcón", 1), ("Borde del balcón", 2));
     }
-    // Segundo nivel: rueda de la fortuna en un parque. El eje sube con la altura (con la estructura y
-    // la góndola del paciente); el paciente recorre el aro, sentado en una góndola que siempre cuelga derecha.
+
+    // Segundo nivel: rueda de la fortuna en un parque. La rueda no cambia de tamaño: la altura es
+    // el punto del giro donde se detiene la cabina del paciente (RutaEntorno.AlturaPorRecorrido).
     static void ConstruirRuedaFortuna(Transform raiz)
     {
-        const float radio = 12f;     // radio del aro, en metros
-        const int nudos = 8;         // puntos de la ruta: uno cada 45°, el 0 abajo, sentido antihorario
+        // Las mismas medidas están en Assets/Modelos/Fuente~/generar_modelos.py.
+        const float radio = 20f, colgado = 2.5f, alturaEje = 23.5f;
+        const int cabinas = 16;
 
         var pasto = Mat("Pasto", Hex("#9CC59A"));
         var camino = Mat("Camino", Hex("#D9CBB0"));
         var copa = Mat("Árbol", Hex("#7FA68A"));
         var tronco = Mat("Tronco", Hex("#7A6552"));
         var acero = Mat("Estructura de acero", Hex("#E2E5E8"));
-        var aro = Mat("Aro de la rueda", Hex("#F2C14E"));
-        var radios = Mat("Radios de la rueda", Hex("#B7BEC6"));
-        var gondola = Mat("Góndolas", Hex("#E9675A"));
-        var carro = Mat("Carro", Hex("#2F6FB0"));
-        var baranda = Mat("Baranda", Hex("#3C4650"));
-        var pisoGondola = Mat("Piso del carro (transparente)", Hex("#C3CDD6"), transparente: true);
+        var colores = new[] { Mat("Góndolas", Hex("#E9675A")), Mat("Carro", Hex("#2F6FB0")), Mat("Aro de la rueda", Hex("#F2C14E")) };
 
         // Parque (no se mueve)
         var parque = Grupo("Parque", raiz, Vector3.zero);
@@ -257,70 +316,83 @@ public static class ConstructorVRET
             Bloque("Tronco", parque, centro + Vector3.up * 1.2f, new Vector3(0.4f, 2.4f, 0.4f), tronco);
             Bloque("Copa", parque, centro + Vector3.up * 3.6f, Vector3.one * (3f + (float)azar.NextDouble() * 2f), copa, PrimitiveType.Sphere);
         }
+        Pieza("RuedaFortuna", "Soporte", parque, Vector3.zero);
         MarcarEstatico(parque);
 
-        // Soportes: eje central y dos patas. Se estiran hasta la altura del eje (ParametrosEntorno).
-        var soportes = new[]
+        // Origen en el eje. La ruta pasa por el piso de las cabinas, que cuelgan 'colgado' metros bajo el aro.
+        var rueda = Grupo("Rueda", raiz, new Vector3(0f, alturaEje, 0f));
+        var rotor = Grupo("Rotor", rueda, Vector3.zero);
+        Pieza("RuedaFortuna", "Rotor", rotor, Vector3.zero);
+        var puntos = new Vector3[cabinas];
+        for (int i = 0; i < cabinas; i++)
         {
-            Soporte("Eje soporte", raiz, Vector3.zero, new Vector2(1.6f, 1.6f), acero),
-            Soporte("Pata izquierda", raiz, new Vector3(-7f, 0f, 0f), new Vector2(1.2f, 1.2f), acero),
-            Soporte("Pata derecha", raiz, new Vector3(7f, 0f, 0f), new Vector2(1.2f, 1.2f), acero)
-        };
-
-        // Rueda: todo lo que sube con la altura. El origen del grupo es el eje.
-        var rueda = Grupo("Rueda", raiz, new Vector3(0f, 15f, 0f));
-        var puntos = new Vector3[nudos];
-        for (int i = 0; i < nudos; i++)
-        {
-            float angulo = i * Mathf.PI * 2f / nudos;
+            float angulo = i * Mathf.PI * 2f / cabinas;   // el 0 abajo
             puntos[i] = new Vector3(radio * Mathf.Sin(angulo), -radio * Mathf.Cos(angulo), 0f);
         }
+        var ruta = Ruta("Ruta", rueda, true, puntos);
+        ruta.transform.localPosition = Vector3.down * colgado;
 
-        var aroPadre = Grupo("Aro", rueda, Vector3.zero);
-        const int segmentos = 48;
-        for (int i = 0; i < segmentos; i++)
+        // La cabina del paciente sigue la ruta; las demás van en el rotor, con el pivote en el eje del que cuelgan.
+        var vehiculo = Cabina("Cabina del paciente", rueda, puntos[0] + Vector3.down * colgado, Vector3.zero, colores[0]);
+        var colgantes = new Transform[cabinas - 1];
+        for (int i = 1; i < cabinas; i++)
         {
-            float a0 = i * Mathf.PI * 2f / segmentos, a1 = (i + 1) * Mathf.PI * 2f / segmentos;
-            Vector3 p0 = new Vector3(radio * Mathf.Sin(a0), -radio * Mathf.Cos(a0), 0f);
-            Vector3 p1 = new Vector3(radio * Mathf.Sin(a1), -radio * Mathf.Cos(a1), 0f);
-            Segmento("Aro", aroPadre, p0, p1, 0.35f, aro);
+            colgantes[i - 1] = Cabina("Cabina", rotor, puntos[i], Vector3.down * colgado, colores[i % colores.Length]);
+            colgantes[i - 1].Find("CabinaPiso").GetComponent<MeshRenderer>().sharedMaterial = acero;
         }
 
-        var radiosPadre = Grupo("Radios", rueda, Vector3.zero);
-        foreach (var punto in puntos) Segmento("Radio", radiosPadre, Vector3.zero, punto, 0.15f, radios);
-        Bloque("Eje", rueda, Vector3.zero, Vector3.one * 2.2f, acero, PrimitiveType.Sphere);
-
-        // Góndola del paciente (se mueve sobre la ruta) y góndolas fijas en los demás puntos.
-        var vehiculo = Gondola("Góndola del paciente", rueda, puntos[0], carro, pisoGondola, baranda);
-        for (int i = 1; i < nudos; i++)
-            Gondola("Góndola", rueda, puntos[i], gondola, gondola, baranda);
-
-        var ruta = Ruta("Ruta", rueda, true, puntos);
-
         var entorno = raiz.gameObject;
-        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Rueda de la fortuna", rueda, soportes,
-            14f, 40f, 15f, new[] { vehiculo.Find("Barandas").gameObject }, new Renderer[] { vehiculo.Find("Piso").GetComponent<Renderer>() });
-        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 1.2f, vehiculo,
-            ("Embarque", 0), ("Cima", 4), ("Descenso", 6));
+        float alturaMinima = alturaEje - colgado - radio;
+        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), null, new Transform[0],
+            alturaMinima, alturaMinima + 2f * radio, alturaMinima,
+            new[] { vehiculo.Find("CabinaBarandas").gameObject }, new Renderer[] { vehiculo.Find("CabinaPiso").GetComponent<Renderer>() });
+        var rutaEntorno = entorno.AddComponent<RutaEntorno>();
+        ConfigurarRuta(rutaEntorno, ruta, 1.2f, vehiculo, ("Embarque", 0), ("Cima", cabinas / 2), ("Descenso", 3 * cabinas / 4));
 
-        // La góndola no gira con la ruta: solo cambia de posición.
-        var datosRuta = new SerializedObject(entorno.GetComponent<RutaEntorno>());
-        datosRuta.FindProperty("vehiculoNivelado").boolValue = true;
+        var datosRuta = new SerializedObject(rutaEntorno);
+        datosRuta.FindProperty("alturaPorRecorrido").boolValue = true;
+        datosRuta.FindProperty("rotor").objectReferenceValue = rotor;
+        Lista(datosRuta.FindProperty("colgantes"), colgantes);
         datosRuta.ApplyModifiedPropertiesWithoutUndo();
+
+        // Autocomprobación: pedir 30 m debe dejar la cabina a 30 m.
+        float alcanzada = rutaEntorno.AlturaEn(rutaEntorno.DistanciaParaAltura(30f, 0f));
+        if (Mathf.Abs(alcanzada - 30f) > 0.05f) Debug.LogError("[VRET] Rueda: se pidieron 30 m y la ruta da " + alcanzada + " m.");
     }
 
-    // Tercer nivel: tirolesa entre dos acantilados, sin estructuras de contención en el trayecto.
+    /// <summary>Cabina de la rueda. 'interior' es dónde queda el piso respecto al pivote del grupo.</summary>
+    static Transform Cabina(string nombre, Transform padre, Vector3 pivote, Vector3 interior, Material color)
+    {
+        var cabina = Grupo(nombre, padre, pivote);
+        var cuerpo = Pieza("RuedaFortuna", "Cabina", cabina, interior).GetComponent<MeshRenderer>();
+        var materiales = cuerpo.sharedMaterials;
+        for (int i = 0; i < materiales.Length; i++)
+            if (materiales[i].name == "Gondolas") materiales[i] = color;
+        cuerpo.sharedMaterials = materiales;
+        Pieza("RuedaFortuna", "CabinaPiso", cabina, interior);
+        Pieza("RuedaFortuna", "CabinaBarandas", cabina, interior);
+        return cabina;
+    }
+
+    // Cable de la tirolesa: altura sobre la cumbre según Z, con caída y flecha. Las mismas medidas están en generar_modelos.py.
+    static float AlturaCable(float z)
+    {
+        float s = (z + 0.6f) / 71.2f;
+        return 3.35f - 3f * s - 6f * s * (1f - s);
+    }
+
+    // Tercer nivel: tirolesa entre dos acantilados, sin contención en el trayecto. Los acantilados
+    // suben y bajan enteros con la cumbre; lo que sobra queda bajo el suelo del valle.
     static void ConstruirAcantilado(Transform raiz)
     {
+        const float salida = 2.6f, llegada = 69f, otroLado = 70f;
+        float colgado = AlturaCable(salida);               // del cable a los pies del paciente
+        float desnivel = AlturaCable(llegada) - colgado;   // la plataforma de llegada queda más abajo
+
         var valle = Mat("Valle", Hex("#8FB07E"));
         var rio = Mat("Río", Hex("#6FA8C9"));
-        var roca = Mat("Roca", Hex("#8A8F96"));
         var montana = Mat("Montaña lejana", Hex("#9AA9B5"));
         var copa = Mat("Árbol", Hex("#7FA68A"));
-        var madera = Mat("Plataforma (transparente)", Hex("#C9A27A"), transparente: true);
-        var cable = Mat("Cable", Hex("#2B3138"));
-        var baranda = Mat("Baranda", Hex("#3C4650"));
-        var arnes = Mat("Arnés", Hex("#E07B24"));
 
         var paisaje = Grupo("Paisaje", raiz, Vector3.zero);
         Plano("Valle", paisaje, new Vector3(0f, 0f, 35f), 40f, valle);
@@ -328,7 +400,7 @@ public static class ConstructorVRET
         var azar = new System.Random(11);
         for (int i = 0; i < 30; i++)
         {
-            var centro = new Vector3((float)(azar.NextDouble() * 160 - 80), 0f, 8f + (float)azar.NextDouble() * 54f);
+            var centro = new Vector3((float)(azar.NextDouble() * 160 - 80), 0f, 12f + (float)azar.NextDouble() * 46f);
             if (Mathf.Abs(centro.z - 35f) < 6f) continue;
             Bloque("Copa", paisaje, centro + Vector3.up * 2.5f, Vector3.one * (3f + (float)azar.NextDouble() * 3f), copa, PrimitiveType.Sphere);
         }
@@ -340,66 +412,62 @@ public static class ConstructorVRET
         }
         MarcarEstatico(paisaje);
 
-        var soportes = new[]
-        {
-            Soporte("Acantilado de salida", raiz, new Vector3(0f, 0f, -12f), new Vector2(40f, 24f), roca),
-            Soporte("Acantilado de llegada", raiz, new Vector3(0f, 0f, 82f), new Vector2(40f, 24f), roca)
-        };
-
         var cumbre = Grupo("Cumbre", raiz, new Vector3(0f, 40f, 0f));
-        var plataforma = Bloque("Plataforma", cumbre, new Vector3(0f, -0.1f, 1.5f), new Vector3(3f, 0.2f, 3f), madera);
-        Bloque("Plataforma de llegada", cumbre, new Vector3(0f, -0.1f, 69f), new Vector3(4f, 0.2f, 2f), madera);
-        var barandas = Grupo("Barandas", cumbre, Vector3.zero);
-        foreach (float x in new[] { -1.47f, 1.47f })
+        var barandas = new GameObject[2];
+        var pisos = new Renderer[2];
+        for (int i = 0; i < 2; i++)
         {
-            Bloque("Pasamanos", barandas, new Vector3(x, 1.05f, 1.5f), new Vector3(0.05f, 0.05f, 3f), baranda);
-            Bloque("Poste", barandas, new Vector3(x, 0.525f, 2.97f), new Vector3(0.05f, 1.05f, 0.05f), baranda);
-            Bloque("Poste", barandas, new Vector3(x, 0.525f, 0.03f), new Vector3(0.05f, 1.05f, 0.05f), baranda);
+            // El lado de llegada es el mismo modelo, girado media vuelta.
+            var borde = i == 0 ? Vector3.zero : new Vector3(0f, desnivel, otroLado);
+            float giro = i * 180f;
+            Pieza("Tirolesa", "Roca", cumbre, borde, giro);
+            Pieza("Tirolesa", "PlataformaEstructura", cumbre, borde, giro);
+            pisos[i] = Pieza("Tirolesa", "PlataformaPiso", cumbre, borde, giro).GetComponent<Renderer>();
+            barandas[i] = Pieza("Tirolesa", "PlataformaBarandas", cumbre, borde, giro);
         }
-        Bloque("Torre de salida", cumbre, new Vector3(0f, 2f, -0.6f), new Vector3(0.25f, 4f, 0.25f), cable);
-        Bloque("Torre de llegada", cumbre, new Vector3(0f, 2f, 70.6f), new Vector3(0.25f, 4f, 0.25f), cable);
-        // Cable a 2,95 m sobre la ruta: el paciente cuelga del arnés bajo la polea.
-        Bloque("Cable", cumbre, new Vector3(0f, 2.95f, 35f), new Vector3(0.04f, 0.04f, 71.2f), cable);
-        var ruta = Ruta("Ruta", cumbre, false,
-            new Vector3(0f, 0f, 0.4f), new Vector3(0f, 0f, 2.6f), new Vector3(0f, 0f, 35f), new Vector3(0f, 0f, 69f));
+        Pieza("Tirolesa", "Torre", cumbre, new Vector3(0f, 0f, -0.6f));
+        Pieza("Tirolesa", "Torre", cumbre, new Vector3(0f, AlturaCable(otroLado + 0.6f) - AlturaCable(-0.6f), otroLado + 0.6f), 180f);
+        Pieza("Tirolesa", "Cable", cumbre, Vector3.zero);
 
-        var polea = Grupo("Polea", cumbre, Vector3.zero);
-        Bloque("Carro de la polea", polea, new Vector3(0f, 2.75f, 0f), new Vector3(0.12f, 0.2f, 0.3f), cable);
-        Bloque("Cinta izquierda", polea, new Vector3(-0.18f, 1.95f, 0f), new Vector3(0.04f, 1.5f, 0.04f), arnes);
-        Bloque("Cinta derecha", polea, new Vector3(0.18f, 1.95f, 0f), new Vector3(0.04f, 1.5f, 0.04f), arnes);
+        // El paciente camina por la plataforma y luego cuelga del cable, 'colgado' metros por debajo.
+        var puntos = new List<Vector3> { new Vector3(0f, 0f, 0.4f), new Vector3(0f, 0f, salida) };
+        for (int i = 1; i <= 8; i++)
+        {
+            float z = Mathf.Lerp(salida, llegada, i / 8f);
+            puntos.Add(new Vector3(0f, AlturaCable(z) - colgado, z));
+        }
+        var ruta = Ruta("Ruta", cumbre, false, puntos.ToArray());
+        var polea = Pieza("Tirolesa", "Polea", cumbre, puntos[0]).transform;
 
         var entorno = raiz.gameObject;
-        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Acantilado", cumbre, soportes,
-            15f, 80f, 40f, new[] { barandas.gameObject }, new Renderer[] { plataforma.GetComponent<Renderer>() });
-        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 1.2f, polea,
-            ("Plataforma", 0), ("Borde del acantilado", 1), ("Mitad de la tirolesa", 2), ("Otro lado", 3));
+        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), cumbre, new Transform[0], 15f, 80f, 40f, barandas, pisos);
+        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, 1.2f, polea,
+            ("Plataforma", 0), ("Borde del acantilado", 1), ("Mitad de la tirolesa", 5), ("Otro lado", 9));
     }
 
-    // Zona de calma: a nivel del suelo, abierta y tranquila. Inicio de la sesión y destino de la emergencia.
+    // Zona de calma: pradera a nivel del suelo, abierta y tranquila. Inicio de la sesión y destino de la emergencia.
+    // Todo el paisaje viene ya colocado en ZonaCalma.fbx (el terreno es plano alrededor del paciente).
     static void ConstruirZonaCalma(Transform raiz)
     {
-        var pasto = Mat("Pradera", Hex("#A8D5A2"));
-        var colina = Mat("Colina", Hex("#8FC48A"));
-        var copa = Mat("Árbol", Hex("#7FA68A"));
-        var sol = Mat("Sol", Hex("#F7D58B"), sinLuz: true);
+        Mat("Pradera", Hex("#A8D5A2"), textura: "Pasto");
+        Mat("Follaje", Hex("#7FA68A"), textura: "Follaje");
+        Mat("Corteza", Hex("#7A6552"), textura: "Corteza");
+        Mat("Piedra", Hex("#8F949B"), textura: "Piedra");
+        Mat("Madera", Hex("#CDBA9C"), textura: "Madera");
 
         var paisaje = Grupo("Paisaje", raiz, Vector3.zero);
-        Plano("Pradera", paisaje, Vector3.zero, 40f, pasto);
-        Bloque("Colina", paisaje, new Vector3(-60f, -12f, 120f), new Vector3(160f, 50f, 90f), colina, PrimitiveType.Sphere);
-        Bloque("Colina", paisaje, new Vector3(70f, -16f, 150f), new Vector3(180f, 50f, 100f), colina, PrimitiveType.Sphere);
-        Bloque("Árbol", paisaje, new Vector3(-9f, 2.5f, 18f), new Vector3(3.5f, 3.5f, 3.5f), copa, PrimitiveType.Sphere);
-        Bloque("Árbol", paisaje, new Vector3(-6.5f, 2f, 21f), new Vector3(2.6f, 2.6f, 2.6f), copa, PrimitiveType.Sphere);
-        Bloque("Sol", paisaje, new Vector3(70f, 55f, 220f), new Vector3(30f, 30f, 30f), sol, PrimitiveType.Sphere);
+        foreach (var pieza in new[] { "Terreno", "Arboles", "Rocas", "Banco", "Lago" })
+            Pieza("ZonaCalma", pieza, paisaje, Vector3.zero);
         MarcarEstatico(paisaje);
 
         var ruta = Ruta("Ruta", raiz, false, new Vector3(0f, 0f, 0f), new Vector3(0f, 0f, 1.5f));
         var entorno = raiz.gameObject;
-        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), "Zona de calma", null, new Transform[0],
+        ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), null, new Transform[0],
             0f, 0f, 0f, new GameObject[0], new Renderer[0]);
-        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, ModoRotacion.SinGiro, 0.5f, null, ("Zona de calma", 0));
+        ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, 0.5f, null, ("Zona de calma", 0));
     }
 
-    // ───────────────────────── Escena del visor ─────────────────────────
+    // Escena del visor
 
     public static string CrearEscenaVisor()
     {
@@ -430,13 +498,6 @@ public static class ConstructorVRET
         var recorrido = Object.FindAnyObjectByType<RecorridoPaciente>();
         if (recorrido == null)
             notas.Add("FALTA el RecorridoPaciente: use VRET → Configurar recorrido del paciente en esta escena");
-        else if (nueva)
-        {
-            var datos = new SerializedObject(recorrido);
-            datos.FindProperty("trayectoria").objectReferenceValue = null;
-            datos.FindProperty("paradasMetros").arraySize = 0;
-            datos.ApplyModifiedPropertiesWithoutUndo();
-        }
 
         // (Sin '??': en el editor un componente que falta no es null de C#.)
         var objeto = GameObject.Find("SesionVisor");
@@ -455,7 +516,7 @@ public static class ConstructorVRET
                (notas.Count > 0 ? " (" + string.Join("; ", notas) + ")" : "") + ".";
     }
 
-    // ───────────────────────── Escena de la consola ─────────────────────────
+    // Escena de la consola
 
     public static string CrearEscenaConsola()
     {
@@ -512,13 +573,12 @@ public static class ConstructorVRET
         return panel;
     }
 
-    // ───────────────────────── Ayudas de construcción ─────────────────────────
+    // Ayudas de construcción
 
-    static void ConfigurarParametros(ParametrosEntorno parametros, string nombre, Transform elevable, Transform[] soportes,
+    static void ConfigurarParametros(ParametrosEntorno parametros, Transform elevable, Transform[] soportes,
         float alturaMinima, float alturaMaxima, float alturaInicial, GameObject[] barandas, Renderer[] superficies)
     {
         var datos = new SerializedObject(parametros);
-        datos.FindProperty("nombreVisible").stringValue = nombre;
         datos.FindProperty("elevable").objectReferenceValue = elevable;
         Lista(datos.FindProperty("soportes"), soportes);
         datos.FindProperty("alturaMinima").floatValue = alturaMinima;
@@ -530,12 +590,11 @@ public static class ConstructorVRET
         datos.ApplyModifiedPropertiesWithoutUndo();
     }
 
-    static void ConfigurarRuta(RutaEntorno ruta, SplineContainer trayectoria, ModoRotacion modo, float velocidad,
+    static void ConfigurarRuta(RutaEntorno ruta, SplineContainer trayectoria, float velocidad,
         Transform vehiculo, params (string nombre, int nudo)[] paradas)
     {
         var datos = new SerializedObject(ruta);
         datos.FindProperty("trayectoria").objectReferenceValue = trayectoria;
-        datos.FindProperty("modoRotacion").enumValueIndex = (int)modo;
         datos.FindProperty("velocidadSugerida").floatValue = velocidad;
         datos.FindProperty("vehiculo").objectReferenceValue = vehiculo;
         var lista = datos.FindProperty("paradas");
@@ -566,57 +625,6 @@ public static class ConstructorVRET
         foreach (var punto in puntos) spline.Add(new float3(punto.x, punto.y, punto.z), TangentMode.AutoSmooth);
         spline.Closed = cerrada;
         return contenedor;
-    }
-
-    /// <summary>Rieles, durmientes y viga de la montaña rusa, combinados en una sola malla (una llamada de dibujo).</summary>
-    static Mesh MallaVia(Spline spline)
-    {
-        var cajas = new List<Matrix4x4>();
-        float largo = spline.GetLength();
-        int muestras = Mathf.CeilToInt(largo);
-        Vector3 anteriorIzq = default, anteriorDer = default, anteriorCentro = default;
-
-        for (int i = 0; i <= muestras; i++)
-        {
-            float t = (float)i / muestras;
-            Vector3 punto = (Vector3)spline.EvaluatePosition(t);
-            Vector3 frente = ((Vector3)spline.EvaluateTangent(t)).normalized;
-            Vector3 derecha = Vector3.Cross(Vector3.up, frente).normalized;
-            Vector3 arriba = Vector3.Cross(frente, derecha);
-
-            Vector3 izquierda = punto - derecha * 0.55f - arriba * 0.2f;
-            Vector3 derechaRiel = punto + derecha * 0.55f - arriba * 0.2f;
-            Vector3 centro = punto - arriba * 0.55f;
-
-            if (i > 0)
-            {
-                cajas.Add(Tramo(anteriorIzq, izquierda, arriba, 0.09f));
-                cajas.Add(Tramo(anteriorDer, derechaRiel, arriba, 0.09f));
-                cajas.Add(Tramo(anteriorCentro, centro, arriba, 0.3f));
-            }
-            if (i % 2 == 0)
-                cajas.Add(Matrix4x4.TRS(punto - arriba * 0.3f, Quaternion.LookRotation(frente, arriba), new Vector3(1.4f, 0.08f, 0.22f)));
-
-            anteriorIzq = izquierda;
-            anteriorDer = derechaRiel;
-            anteriorCentro = centro;
-        }
-
-        var cubo = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
-        var partes = new CombineInstance[cajas.Count];
-        for (int i = 0; i < cajas.Count; i++) partes[i] = new CombineInstance { mesh = cubo, transform = cajas[i] };
-        var malla = new Mesh { name = "Vía montaña rusa", indexFormat = IndexFormat.UInt32 };
-        malla.CombineMeshes(partes, true, true);
-        malla.RecalculateBounds();
-        AssetDatabase.CreateAsset(malla, CarpetaMateriales + "/Via montana rusa.asset");
-        return malla;
-    }
-
-    static Matrix4x4 Tramo(Vector3 desde, Vector3 hasta, Vector3 arriba, float grosor)
-    {
-        Vector3 direccion = hasta - desde;
-        return Matrix4x4.TRS((desde + hasta) / 2f, Quaternion.LookRotation(direccion.normalized, arriba),
-            new Vector3(grosor, grosor, direccion.magnitude + 0.02f));
     }
 
     static Transform Grupo(string nombre, Transform padre, Vector3 posicion)
@@ -654,28 +662,24 @@ public static class ConstructorVRET
         return pivote;
     }
 
-    /// <summary>Segmento recto entre dos puntos (rieles, radios): un cubo alargado orientado hacia el destino.</summary>
-    static GameObject Segmento(string nombre, Transform padre, Vector3 desde, Vector3 hasta, float grosor, Material material)
+    /// <summary>Copia una pieza de un FBX de Assets/Modelos y le pone los materiales del proyecto que se llaman igual.</summary>
+    static GameObject Pieza(string modelo, string nombre, Transform padre, Vector3 posicion, float giroY = 0f)
     {
-        Vector3 direccion = hasta - desde;
-        var objeto = Bloque(nombre, padre, (desde + hasta) / 2f, new Vector3(grosor, grosor, direccion.magnitude + 0.02f), material);
-        objeto.transform.localRotation = Quaternion.LookRotation(direccion.normalized, Vector3.forward);
-        return objeto;
-    }
+        var origen = AssetDatabase.LoadAssetAtPath<GameObject>(CarpetaModelos + "/" + modelo + ".fbx").transform.Find(nombre);
+        var pieza = Object.Instantiate(origen.gameObject, padre);
+        pieza.name = nombre;
+        pieza.transform.localPosition = posicion;
+        pieza.transform.localRotation = Quaternion.Euler(0f, giroY, 0f) * origen.localRotation;
 
-    /// <summary>Góndola colgada de un punto del aro: piso, paredes y techo, y un grupo "Barandas" con la barra de seguridad.</summary>
-    static Transform Gondola(string nombre, Transform padre, Vector3 origen, Material pared, Material piso, Material baranda)
-    {
-        var g = Grupo(nombre, padre, origen);
-        Bloque("Piso", g, new Vector3(0f, -1.45f, 0f), new Vector3(1.4f, 0.08f, 1.4f), piso);
-        Bloque("Frente", g, new Vector3(0f, -0.95f, 0.68f), new Vector3(1.4f, 0.9f, 0.08f), pared);
-        Bloque("Respaldo", g, new Vector3(0f, -0.95f, -0.68f), new Vector3(1.4f, 0.9f, 0.08f), pared);
-        Bloque("Lateral izquierdo", g, new Vector3(-0.68f, -0.95f, 0f), new Vector3(0.08f, 0.9f, 1.4f), pared);
-        Bloque("Lateral derecho", g, new Vector3(0.68f, -0.95f, 0f), new Vector3(0.08f, 0.9f, 1.4f), pared);
-        Bloque("Techo", g, new Vector3(0f, -0.45f, 0f), new Vector3(1.6f, 0.08f, 1.6f), baranda);
-        var barandas = Grupo("Barandas", g, Vector3.zero);
-        Bloque("Barra de seguridad", barandas, new Vector3(0f, -0.6f, 0.62f), new Vector3(1.3f, 0.06f, 0.06f), baranda);
-        return g;
+        var dibujo = pieza.GetComponent<MeshRenderer>();
+        var materiales = dibujo.sharedMaterials;
+        for (int i = 0; i < materiales.Length; i++)
+        {
+            var propio = AssetDatabase.LoadAssetAtPath<Material>(CarpetaMateriales + "/" + materiales[i].name + ".mat");
+            if (propio != null) materiales[i] = propio;
+        }
+        dibujo.sharedMaterials = materiales;
+        return pieza;
     }
 
     static void MarcarEstatico(Transform grupo)
@@ -685,14 +689,15 @@ public static class ConstructorVRET
                 StaticEditorFlags.BatchingStatic | StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
     }
 
-    static Material Mat(string nombre, Color color, bool transparente = false, bool sinLuz = false)
+    /// <summary>Material del proyecto con ese nombre; lo crea si falta. 'textura' es un PNG de Assets/Modelos/Texturas.</summary>
+    static Material Mat(string nombre, Color color, bool transparente = false, bool sinLuz = false, string textura = null)
     {
         // Nombre de archivo sin tildes ni eñes (evita problemas con git entre equipos).
         string archivo = nombre.Replace('á', 'a').Replace('é', 'e').Replace('í', 'i').Replace('ó', 'o')
                                .Replace('ú', 'u').Replace('ñ', 'n').Replace('Á', 'A').Replace('Í', 'I');
         string ruta = CarpetaMateriales + "/" + archivo + ".mat";
         var existente = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-        if (existente != null) return existente;
+        if (existente != null) return Texturizar(existente, textura);
 
         var material = new Material(Shader.Find(sinLuz ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit")) { name = nombre };
         material.SetColor("_BaseColor", color);
@@ -712,6 +717,16 @@ public static class ConstructorVRET
             material.renderQueue = (int)RenderQueue.Transparent;
         }
         AssetDatabase.CreateAsset(material, ruta);
+        return Texturizar(material, textura);
+    }
+
+    static Material Texturizar(Material material, string textura)
+    {
+        if (textura == null) return material;
+        // El color lo da la textura: el color base queda en blanco para no teñirla.
+        material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(CarpetaModelos + "/Texturas/" + textura + ".png"));
+        material.SetColor("_BaseColor", Color.white);
+        EditorUtility.SetDirty(material);
         return material;
     }
 

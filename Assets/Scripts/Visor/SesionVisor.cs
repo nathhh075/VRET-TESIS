@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using UnityEngine;
 
@@ -12,6 +13,8 @@ namespace VRET
     ///     sin saltos, para no provocar mareo.
     ///   • Recorrido: reenvía las órdenes a RecorridoPaciente.
     ///   • Emergencia: detiene al paciente y lo lleva a la zona de calma.
+    ///   • Sin consola: frena al paciente, porque nadie podría detenerlo.
+    ///   • Sonido: un bucle de ambiente por entorno, que solo suena en el visor.
     /// </summary>
     [RequireComponent(typeof(ServidorVisor), typeof(CargadorEntornos))]
     public class SesionVisor : MonoBehaviour
@@ -27,13 +30,19 @@ namespace VRET
         [SerializeField, Range(0.2f, 5f)] float velocidadCambioAltura = 1.5f;
         [SerializeField, Range(0.1f, 2f)] float duracionFundido = 0.5f;
         [SerializeField, Range(0.05f, 1f)] float duracionFundidoEmergencia = 0.2f;
+        [SerializeField, Range(0f, 1f)] float volumenAmbiente = 0.6f;
+
+        // Con el segundo que tarda en notarse el silencio de la consola, el paciente queda detenido en menos de 2 s.
+        const float SegundosFrenadoSinConsola = 0.8f;
 
         ServidorVisor servidor;
         CargadorEntornos cargador;
         VeloVisor velo;
+        AudioSource ambiente;
         Coroutine transicion;
         bool enTransicion;
         bool emergencia;
+        bool habiaConsola;
         float proximoEstado;
         float duracionFotograma = 1f / 72f;
         readonly EstadoVisor estado = new EstadoVisor();
@@ -50,6 +59,9 @@ namespace VRET
             if (recorrido == null) recorrido = FindAnyObjectByType<RecorridoPaciente>();
             if (cabeza == null && Camera.main != null) cabeza = Camera.main.transform;
             if (cabeza != null) velo = VeloVisor.Crear(cabeza);
+            ambiente = gameObject.AddComponent<AudioSource>();
+            ambiente.loop = true;
+            ambiente.volume = 0f;
 
             servidor.alRecibirComando += Ejecutar;
             cargador.alCambiarEntorno += AlCambiarEntorno;
@@ -71,6 +83,8 @@ namespace VRET
             switch (comando.accion)
             {
                 case Accion.CargarEntorno:
+                    // Un nombre desconocido dejaría al paciente en el vacío.
+                    if (Array.IndexOf(CatalogoEntornos.Todos, comando.texto) < 0) break;
                     emergencia = false;
                     CambiarEntorno(comando.texto, duracionFundido);
                     break;
@@ -138,22 +152,40 @@ namespace VRET
 
         void AlCambiarEntorno(string escena)
         {
+            // Un bucle por entorno en Resources/Ambiente, con el nombre de la escena.
+            var sonido = Resources.Load<AudioClip>("Ambiente/" + escena);
+            if (sonido != ambiente.clip)
+            {
+                ambiente.clip = sonido;
+                ambiente.Play();
+            }
+
             var ruta = cargador.Ruta;
             if (recorrido == null || ruta == null || ruta.Trayectoria == null) return;
-            recorrido.CambiarTrayectoria(ruta.Trayectoria, ruta.ParadasMetros(), ruta.Modo);
+            recorrido.CambiarTrayectoria(ruta.Trayectoria, ruta.ParadasMetros());
             recorrido.FijarVelocidadCrucero(ruta.VelocidadSugerida);
         }
 
         void Update()
         {
+            bool hayConsola = servidor.ConsolaConectada;
+            if (habiaConsola && !hayConsola && recorrido != null) recorrido.FrenarEn(SegundosFrenadoSinConsola);
+            habiaConsola = hayConsola;
+
             if (!enTransicion) AplicarPedidos(instantaneo: false);
+            ambiente.volume = Mathf.MoveTowards(ambiente.volume, enTransicion ? 0f : volumenAmbiente, 2f * Time.unscaledDeltaTime);
 
             var ruta = cargador.Ruta;
-            if (ruta != null && recorrido != null) ruta.UbicarVehiculo(recorrido.DistanciaMetros);
+            if (ruta != null && recorrido != null)
+            {
+                ruta.UbicarVehiculo(recorrido.DistanciaMetros);
+                if (ruta.AlturaPorRecorrido && cargador.Parametros != null)
+                    cargador.Parametros.FijarAltura(ruta.AlturaEn(recorrido.DistanciaMetros));
+            }
 
             duracionFotograma = Mathf.Lerp(duracionFotograma, Time.unscaledDeltaTime, 0.05f);
 
-            if (servidor.ConsolaConectada && Time.unscaledTime >= proximoEstado)
+            if (hayConsola && Time.unscaledTime >= proximoEstado)
             {
                 proximoEstado = Time.unscaledTime + 1f / Protocolo.EstadosPorSegundo;
                 LlenarEstado();
@@ -175,7 +207,14 @@ namespace VRET
             if (alturaPedida.HasValue && parametros.PermiteAltura)
             {
                 float objetivo = Mathf.Clamp(alturaPedida.Value, parametros.AlturaMinima, parametros.AlturaMaxima);
-                if (!Mathf.Approximately(parametros.Altura, objetivo))
+                var ruta = cargador.Ruta;
+                if (ruta != null && ruta.AlturaPorRecorrido)
+                {
+                    // En la rueda la altura es un punto del recorrido: la cabina viaja hasta él y se detiene.
+                    if (recorrido != null) recorrido.IrADistancia(ruta.DistanciaParaAltura(objetivo, recorrido.DistanciaMetros));
+                    alturaPedida = null;
+                }
+                else if (!Mathf.Approximately(parametros.Altura, objetivo))
                 {
                     float nueva = instantaneo
                         ? objetivo
@@ -210,7 +249,6 @@ namespace VRET
                     : EstadoMovimiento.Detenido;
                 estado.distancia = recorrido.DistanciaMetros;
                 estado.longitud = recorrido.LongitudMetros;
-                estado.velocidad = recorrido.VelocidadActual;
                 estado.velocidadCrucero = recorrido.VelocidadCrucero;
                 estado.ultimaParada = recorrido.UltimaParada;
                 estado.paradaDestino = recorrido.ParadaDestino;

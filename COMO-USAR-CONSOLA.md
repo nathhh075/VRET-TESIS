@@ -44,6 +44,14 @@ Todo está en `Scripts/Comun/Protocolo.cs`. Cada mensaje es una línea de JSON.
 
 El visor y la consola tienen que estar en la misma red Wi-Fi.
 
+### Pruebas
+
+`Assets/Pruebas/PruebaSesionVisor.cs` hace de consola por TCP contra `Visor_Inicio`. Se ejecuta en
+*Window → General → Test Runner → PlayMode*, sin el visor puesto. `Assets/Pruebas/PruebaPantallaSesion.cs`
+carga `Consola_Inicio` y comprueba el acordeón y las tres pestañas; con la variable de entorno
+`VRET_CAPTURAS` apuntando a una carpeta guarda además capturas PNG de la consola en cinco tamaños.
+Son 10 pruebas en total.
+
 ## Compilar
 
 Con Build Profiles (Unity 6), crear dos perfiles:
@@ -65,15 +73,31 @@ Sin perfiles: menú **VRET → Escenas del build → Visor (Android)** o **Conso
 - **1. Crear entornos de prueba (greybox)**: crea los entornos que falten. No toca los que ya existen.
 - **2. Crear escena del visor**: copia `Scenes/SampleScene` a `Visor_Inicio`, quita la ruta de prueba y agrega SesionVisor.
 - **3. Crear escena de la consola**.
+- **4. Hornear iluminación de los entornos**: hornea los mapas de luz de lo que no se mueve en los cuatro entornos. Tarda uno o dos minutos. Hay que repetirlo después de regenerar un entorno.
 
-Las escenas ya están creadas; el menú sirve para regenerarlas si se borran.
+Las escenas ya están creadas; el menú sirve para regenerarlas si se borran. Para regenerar una escena
+de entorno, borrar su `.unity` con Unity cerrado (conservar el `.meta`) y ejecutar el menú; luego
+comprobar que sigue en *VRET → Escenas del build*.
+
+La rueda y la tirolesa usan las piezas de `Assets/Modelos`, que se generan con Blender:
+`blender --background --python Assets/Modelos/Fuente~/generar_modelos.py -- Assets/Modelos`.
+Las medidas de la rueda y del cable están en el script y en `ConstructorVRET.cs`: si se cambian,
+cambiarlas en los dos. La zona de calma usa `ZonaCalma.fbx` con texturas de `Assets/Modelos/Texturas`,
+generadas por el mismo script.
+
+## Sonido ambiental
+
+Cuatro bucles WAV en `Assets/Resources/Ambiente` (Edificio, RuedaFortuna, Acantilado, ZonaCalma).
+El visor reproduce el que se llama igual que el entorno cargado; la consola no reproduce sonido.
+Para cambiar un sonido, reemplazar el WAV con el mismo nombre. Se sintetizan con
+`Assets/Resources/Ambiente/Fuente~/generar_ambiente.py`, que se ejecuta con el Python de Blender.
 
 ## Reemplazar un entorno greybox por el modelo final
 
 Mantener en la raíz `Entorno` los componentes **ParametrosEntorno** y **RutaEntorno**, y reasignar:
 
 - **Elevable**: lo que sube con la altura (piso del paciente, balcón, ruta).
-- **Soportes**: objetos de 1 m de alto con el pivote en la base (torre, columnas); se estiran hasta la altura.
+- **Soportes**: objetos de 1 m de alto con el pivote en la base (torre, columnas); se estiran hasta la altura. La rueda y el acantilado no los usan.
 - **Barandas**: los objetos de contención que se prenden y apagan.
 - **Superficies**: el piso bajo el paciente, con material URP/Lit en *Surface Type = Transparent*.
 - **RutaEntorno**: la spline del recorrido, las paradas con nombre y, si hay, el vehículo (carro, polea).
@@ -85,9 +109,14 @@ La iluminación se hornea en cada escena de entorno y la usan los dos builds.
 En `%USERPROFILE%\AppData\LocalLow\<Company Name>\<Product Name>\Datos\`:
 
 - `pacientes.json`: código, edad, sesiones, peldaño máximo (sin nombres).
-- `Sesiones\<código>_<fecha>.csv`: cada orden, evento y SUDS con su tiempo (separado por `;`).
+- `Sesiones\<código>_<aaaa-MM-dd_HH-mm-ss>.csv`: cada orden, evento y SUDS con su tiempo (separado por `;`).
 
 La jerarquía de 7 peldaños se edita en `Scripts/Consola/Datos/JerarquiaExposicion.cs`.
+
+## Cerrar la consola
+
+La cuarta opción del menú, *Cerrar aplicación*, cierra la consola. Si hay una sesión en curso, se
+finaliza y se guarda antes. En el editor detiene el modo Play.
 
 ## Atajo
 

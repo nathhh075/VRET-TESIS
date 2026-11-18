@@ -14,8 +14,6 @@ namespace VRET
         Canvas lienzo;
         CanvasGroup grupo;
 
-        public float Opacidad => grupo != null ? grupo.alpha : 0f;
-
         /// <summary>Crea el velo como hijo de la cámara del paciente.</summary>
         public static VeloVisor Crear(Transform cabeza)
         {

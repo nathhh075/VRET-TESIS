@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text.RegularExpressions;
 using UnityEngine;
 
 namespace VRET
@@ -30,7 +31,6 @@ namespace VRET
         readonly string ruta;
 
         public List<Paciente> Todos { get; private set; } = new List<Paciente>();
-        public string Ruta => ruta;
 
         public AlmacenPacientes(string carpeta)
         {
@@ -49,6 +49,8 @@ namespace VRET
             catch (Exception e)
             {
                 Debug.LogWarning("[VRET] No se pudo leer " + ruta + ": " + e.Message);
+                // El próximo Guardar() lo sobrescribiría: se deja una copia para recuperarlo a mano.
+                try { File.Copy(ruta, ruta + ".ilegible", true); } catch (Exception) { }
             }
         }
 
@@ -68,11 +70,17 @@ namespace VRET
         public Paciente Buscar(string codigo) =>
             Todos.Find(p => string.Equals(p.codigo, codigo, StringComparison.OrdinalIgnoreCase));
 
-        /// <summary>Crea y guarda un paciente. Devuelve null si el código ya existe o está vacío.</summary>
+        /// <summary>
+        /// El código nombra el CSV de cada sesión: solo letras, números, guion y guion bajo, para
+        /// que el archivo se llame igual que el paciente.
+        /// </summary>
+        public static bool CodigoValido(string codigo) => codigo != null && Regex.IsMatch(codigo.Trim(), @"^[\w-]{1,20}$");
+
+        /// <summary>Crea y guarda un paciente. Devuelve null si el código ya existe o no es válido.</summary>
         public Paciente Agregar(string codigo, int edad)
         {
             codigo = (codigo ?? "").Trim().ToUpperInvariant();
-            if (codigo.Length == 0 || Buscar(codigo) != null) return null;
+            if (!CodigoValido(codigo) || Buscar(codigo) != null) return null;
             var paciente = new Paciente { codigo = codigo, edad = edad };
             Todos.Add(paciente);
             Guardar();

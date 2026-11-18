@@ -1,5 +1,4 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace VRET
 {
@@ -15,16 +14,14 @@ namespace VRET
     [DisallowMultipleComponent]
     public class ParametrosEntorno : MonoBehaviour
     {
-        [SerializeField] string nombreVisible = "Entorno";
-
         [Header("Altura efectiva")]
-        [Tooltip("Parte del entorno donde está el paciente (piso, balcón, ruta). Su posición local Y es la altura efectiva.")]
+        [Tooltip("Parte del entorno donde está el paciente (piso, balcón, ruta). Su posición local Y es la altura efectiva. Vacío si la altura la da el recorrido (RutaEntorno).")]
         [SerializeField] Transform elevable;
         [Tooltip("Objetos de 1 m de alto con el pivote en la base (torre, columnas, acantilados). Se estiran hasta la altura efectiva.")]
         [SerializeField] Transform[] soportes = new Transform[0];
         [SerializeField] float alturaMinima = 0f;
         [SerializeField] float alturaMaxima = 40f;
-        [Tooltip("Altura al cargar la escena. Si no hay 'elevable', es la altura fija del entorno.")]
+        [Tooltip("Altura al cargar la escena.")]
         [SerializeField] float alturaInicial = 12f;
 
         [Header("Elementos de contención")]
@@ -44,10 +41,9 @@ namespace VRET
         Color[] coloresBase;
         bool preparado;
 
-        public string NombreVisible => nombreVisible;
         public float AlturaMinima => alturaMinima;
         public float AlturaMaxima => alturaMaxima;
-        public bool PermiteAltura => elevable != null;
+        public bool PermiteAltura => alturaMaxima > alturaMinima;
         public bool PermiteBarandas => barandas != null && barandas.Length > 0;
         public bool PermiteTransparencia => superficies != null && superficies.Length > 0;
 
@@ -91,6 +87,7 @@ namespace VRET
             if (!PermiteAltura) return;
 
             Altura = Mathf.Clamp(metros, alturaMinima, alturaMaxima);
+            if (elevable == null) return;
             Vector3 posicion = elevable.localPosition;
             posicion.y = Altura;
             elevable.localPosition = posicion;
@@ -130,8 +127,5 @@ namespace VRET
                 superficie.SetPropertyBlock(bloque);
             }
         }
-
-        /// <summary>Busca el componente en una escena cargada.</summary>
-        public static ParametrosEntorno EnEscena(Scene escena) => CargadorEntornos.Buscar<ParametrosEntorno>(escena);
     }
 }

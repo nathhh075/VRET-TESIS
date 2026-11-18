@@ -9,8 +9,8 @@ namespace VRET
     /// Pantalla principal del operador durante la sesión (diseño de Figma):
     ///   · el visor del paciente ocupa toda la pantalla;
     ///   · la barra superior (ConsolaOperador) lleva las acciones de sesión;
-    ///   · un panel plegable a la derecha reúne recorrido, ajuste fino y jerarquía de exposición;
-    ///   · el malestar (SUDS) es otra tarjeta plegable, abajo a la derecha.
+    ///   · a la derecha, dos tarjetas plegables apiladas, de las que solo una está abierta:
+    ///     Recorrido (pestañas Peldaños, Movimiento y Ajuste fino) y Malestar (SUDS).
     /// </summary>
     public class PantallaSesion
     {
@@ -29,9 +29,12 @@ namespace VRET
         VisualElement sinSenal, pastillaVivo;
         Label pastillaDerecha, pastillaCarga;
 
-        // Panel de control: recorrido, ajuste fino y jerarquía
+        // Panel de control: peldaños, movimiento y ajuste fino, uno a la vez
         Colapsable panel;
-        Label distanciaTexto;
+        static readonly string[] NombresPestanas = { "Peldaños", "Movimiento", "Ajuste fino" };
+        readonly Button[] pestanas = new Button[3];
+        readonly VisualElement[] hojas = new VisualElement[3];
+        Label distanciaTexto, notaRecorrido;
         VisualElement progresoRelleno, puntos;
         Button botonAvanzar, botonPausa, botonRegresar;
         Deslizante velocidad;
@@ -49,6 +52,7 @@ namespace VRET
         readonly List<Button> fichasSuds = new List<Button>();
         int sudsSeleccionado = -1;
         Label ultimoSuds;
+        Button registrar;
 
         // Valores que pidió el operador y que el visor todavía no confirma (la altura cambia de a poco).
         float? alturaPendiente, transparenciaPendiente, velocidadPendiente;
@@ -66,23 +70,34 @@ namespace VRET
             avisoSinSesion = CrearAvisoSinSesion();
             Raiz.Add(avisoSinSesion);
 
-            panel = new Colapsable("Recorrido · Sin entorno", null, true, "panel-control");
+            var lateral = Ui.Caja("lateral");
+            lateral.pickingMode = PickingMode.Ignore;   // el hueco bajo las tarjetas no tapa nada
+
+            panel = new Colapsable("Recorrido · Sin entorno", true, "panel-control");
+            panel.Cuerpo.Add(CrearPestanas());
             var cuerpo = new ScrollView(ScrollViewMode.Vertical);
             cuerpo.AddToClassList("panel-control__cuerpo");
-            cuerpo.Add(CrearSeccionRecorrido());
-            cuerpo.Add(CrearSeccionAjustes());
-            cuerpo.Add(CrearSeccionJerarquia());
+            hojas[0] = CrearSeccionJerarquia();
+            hojas[1] = CrearSeccionRecorrido();
+            hojas[2] = CrearSeccionAjustes();
+            foreach (var hoja in hojas) cuerpo.Add(hoja);
             panel.Cuerpo.Add(cuerpo);
-            Raiz.Add(panel);
+            lateral.Add(panel);
 
-            suds = new Colapsable("Malestar (SUDS)", null, false, "suds-card");
+            suds = new Colapsable("Malestar (SUDS)", false, "suds-card");
             suds.Cuerpo.Add(CrearContenidoSuds());
-            Raiz.Add(suds);
+            lateral.Add(suds);
+            Raiz.Add(lateral);
+
+            // Acordeón: abrir una tarjeta cierra la otra, así nunca se tapan.
+            panel.alAbrir += () => suds.Fijar(false);
+            suds.alAbrir += () => panel.Fijar(false);
+            MostrarPestana(0);
 
             consola.Cargador.alCambiarEntorno += _ => ReconstruirPuntos();
         }
 
-        // ─────────────── Construcción ───────────────
+        // Construcción
 
         /// <summary>Cronómetro y botones de sesión: van en la barra superior, solo en esta pantalla.</summary>
         void CrearAccionesSesion()
@@ -127,14 +142,37 @@ namespace VRET
             return vista;
         }
 
+        VisualElement CrearPestanas()
+        {
+            var fila = Ui.Caja("pestanas");
+            for (int i = 0; i < pestanas.Length; i++)
+            {
+                int indice = i;
+                pestanas[i] = new Button(() => MostrarPestana(indice)) { text = NombresPestanas[i], focusable = false };
+                pestanas[i].AddToClassList("pestana");
+                fila.Add(pestanas[i]);
+            }
+            return fila;
+        }
+
+        void MostrarPestana(int indice)
+        {
+            for (int i = 0; i < hojas.Length; i++)
+            {
+                Ui.Mostrar(hojas[i], i == indice);
+                pestanas[i].EnableInClassList("pestana--activa", i == indice);
+            }
+        }
+
         VisualElement CrearSeccionRecorrido()
         {
-            var seccion = Ui.Caja("seccion", "recorrido");
-            var cabecera = Ui.Caja("fila");
-            cabecera.Add(Ui.Texto("Recorrido", "seccion__titulo"));
-            cabecera.Add(Ui.Espaciador());
+            var seccion = Ui.Caja("seccion");
+            var cabecera = Ui.Caja("fila", "recorrido__cabecera");
             distanciaTexto = Ui.Texto("", "texto-suave");
             cabecera.Add(distanciaTexto);
+            cabecera.Add(Ui.Espaciador());
+            cabecera.Add(Ui.Boton("Recalibrar", EstiloBoton.Fantasma, () =>
+                consola.Ordenar(new Comando(Accion.Calibrar), RegistroSesion.TipoRecorrido, "Recalibrar posición del paciente"), pequeno: true));
             seccion.Add(cabecera);
 
             var progreso = Ui.Caja("progreso");
@@ -144,6 +182,8 @@ namespace VRET
 
             puntos = Ui.Caja("puntos");
             seccion.Add(puntos);
+            notaRecorrido = Ui.Texto("", "texto-suave", "recorrido__nota");
+            seccion.Add(notaRecorrido);
 
             var controles = Ui.Caja("fila", "recorrido__controles");
             botonAvanzar = Ui.Boton("Avanzar", EstiloBoton.Primario, () =>
@@ -156,11 +196,6 @@ namespace VRET
             controles.Add(botonRegresar);
             seccion.Add(controles);
 
-            var recalibrar = Ui.Boton("Recalibrar", EstiloBoton.Secundario, () =>
-                consola.Ordenar(new Comando(Accion.Calibrar), RegistroSesion.TipoRecorrido, "Recalibrar posición del paciente"));
-            recalibrar.AddToClassList("recorrido__recalibrar");
-            seccion.Add(recalibrar);
-
             velocidad = new Deslizante("Velocidad", 0.2f, 3f, 0.1f, v => Numero(v, "0.0") + " m/s");
             velocidad.AddToClassList("recorrido__velocidad");
             velocidad.alCambiar += v => { velocidadPendiente = v; MarcarPendiente(); consola.Ordenar(new Comando(Accion.Velocidad) { valor = v }); };
@@ -172,7 +207,7 @@ namespace VRET
 
         VisualElement CrearSeccionJerarquia()
         {
-            var jerarquia = new Colapsable("Jerarquía de exposición", "Elija el peldaño que verá el paciente", true, "seccion-colapsable");
+            var jerarquia = Ui.Caja("seccion");
             for (int i = 0; i < JerarquiaExposicion.Peldanos.Length; i++)
             {
                 int indice = i;
@@ -185,10 +220,10 @@ namespace VRET
                 fila.Add(textos);
                 fila.Add(Ui.Texto("Hecho", "insignia", "insignia--hecho"));
                 fila.Add(Ui.Texto("Actual", "insignia", "insignia--actual"));
-                fila.Add(Ui.Texto("Ir a este peldaño", "peldano__ir"));
+                fila.Add(Ui.Texto("Ir", "peldano__ir"));
                 fila.RegisterCallback<ClickEvent>(_ => consola.IrAPeldano(indice));
                 filasPeldano.Add(fila);
-                jerarquia.Cuerpo.Add(fila);
+                jerarquia.Add(fila);
             }
             return jerarquia;
         }
@@ -196,7 +231,6 @@ namespace VRET
         VisualElement CrearSeccionAjustes()
         {
             var seccion = Ui.Caja("seccion");
-            seccion.Add(Ui.Texto("Ajuste fino", "seccion__titulo"));
             seccion.Add(Ui.Texto("Cambia el peldaño actual sin cambiar de entorno", "seccion__nota"));
 
             altura = new Deslizante("Altura", 0f, 40f, 0.5f, v => Numero(v, "0.#") + " m");
@@ -254,12 +288,14 @@ namespace VRET
             ultimoSuds = Ui.Texto("Sin registros en esta sesión", "texto-suave");
             pie.Add(ultimoSuds);
             pie.Add(Ui.Espaciador());
-            pie.Add(Ui.Boton("Registrar", EstiloBoton.Primario, RegistrarSuds, pequeno: true));
+            registrar = Ui.Boton("Registrar", EstiloBoton.Primario, RegistrarSuds);
+            registrar.SetEnabled(false);
+            pie.Add(registrar);
             contenido.Add(pie);
             return contenido;
         }
 
-        // ─────────────── Acciones ───────────────
+        // Acciones
 
         void AlternarPausa()
         {
@@ -275,17 +311,20 @@ namespace VRET
             sudsSeleccionado = valor;
             for (int i = 0; i < fichasSuds.Count; i++)
                 fichasSuds[i].EnableInClassList("ficha-suds--seleccionada", i * 10 == valor);
+            // El botón dice el valor que va a registrar; sin valor elegido no se puede pulsar.
+            registrar.text = valor >= 0 ? "Registrar " + valor : "Registrar";
+            registrar.SetEnabled(valor >= 0);
         }
 
         void RegistrarSuds()
         {
-            if (sudsSeleccionado < 0)
-            {
-                consola.Avisar(TipoAlerta.Advertencia, "Elija un valor SUDS", "Toque una de las fichas de 0 a 100 y luego Registrar.");
-                return;
-            }
+            if (sudsSeleccionado < 0) return;
             consola.RegistrarSuds(sudsSeleccionado);
+            // Sin sesión en curso no se registró nada: la ficha elegida se conserva y la tarjeta sigue abierta.
+            if (consola.Sesion == null || !consola.Sesion.Activa) return;
             SeleccionarSuds(-1);
+            suds.Fijar(false);
+            panel.Fijar(true);
         }
 
         void MarcarPendiente() => pendienteDesde = Time.unscaledTime;
@@ -301,7 +340,7 @@ namespace VRET
             {
                 int indice = i;
                 var tarjeta = Ui.Caja("punto");
-                tarjeta.Add(Ui.Texto("PUNTO " + (i + 1), "punto__etiqueta"));
+                tarjeta.Add(Ui.Texto((i + 1).ToString(), "peldano__numero"));
                 tarjeta.Add(Ui.Texto(ruta.NombreParada(i), "punto__nombre"));
                 var estado = Ui.Caja("punto__estado");
                 estado.Add(Ui.Caja("punto__marca"));
@@ -318,7 +357,7 @@ namespace VRET
             }
         }
 
-        // ─────────────── Actualización (unas 15 veces por segundo) ───────────────
+        // Actualización (unas 15 veces por segundo)
 
         public void Refrescar()
         {
@@ -367,6 +406,7 @@ namespace VRET
             float longitud = conectado ? estado.longitud : 0f;
             distanciaTexto.text = longitud > 0f ? Numero(distancia, "0.0") + " / " + Numero(longitud, "0.0") + " m" : "";
             progresoRelleno.style.width = Length.Percent(longitud > 0f ? Mathf.Clamp01(distancia / longitud) * 100f : 0f);
+            Ui.Mostrar(progresoRelleno.parent, longitud > 0f);
 
             bool pausado = conectado && estado.movimiento == EstadoMovimiento.Pausado;
             botonPausa.text = pausado ? "Reanudar" : "Pausar";
@@ -375,6 +415,11 @@ namespace VRET
             botonRegresar.SetEnabled(conectado);
             velocidad.Habilitar(conectado);
             if (conectado && Resolver(ref velocidadPendiente, estado.velocidadCrucero, 0.05f)) velocidad.Fijar(estado.velocidadCrucero);
+
+            notaRecorrido.text = !conectado ? "Conecte el visor para mover al paciente."
+                : tarjetasPunto.Count < 2 ? "Este entorno no tiene recorrido. Elija un peldaño en la pestaña Peldaños."
+                : "";
+            Ui.Mostrar(notaRecorrido, notaRecorrido.text.Length > 0);
 
             if (ruta == null || !conectado) return;
             int actual = ParadaActual(estado, metrosParadas);
@@ -389,7 +434,7 @@ namespace VRET
                 tarjeta.EnableInClassList("punto--visitado", visitado);
                 tarjeta.EnableInClassList("punto--siguiente", !esActual && !visitado);
                 tarjeta.Q<Label>(className: "punto__estado-texto").text =
-                    esActual ? "Paciente aquí" : esDestino ? "En camino…" : visitado ? "Visitado" : "Mover aquí →";
+                    esActual ? "Paciente aquí" : esDestino ? "En camino…" : visitado ? "Visitado" : "Mover aquí";
             }
         }
 
@@ -412,7 +457,8 @@ namespace VRET
             barandas.Habilitar(hayEntorno && parametros.PermiteBarandas);
             transparencia.Habilitar(hayEntorno && parametros.PermiteTransparencia);
 
-            if (Time.unscaledTime - pendienteDesde > SegundosMaxPendiente)
+            // Un cambio de entorno o de peldaño descarta en el visor lo que se había pedido antes.
+            if ((conectado && estado.cargando) || Time.unscaledTime - pendienteDesde > SegundosMaxPendiente)
             {
                 alturaPendiente = transparenciaPendiente = velocidadPendiente = null;
                 barandasPendientes = null;

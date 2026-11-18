@@ -111,6 +111,10 @@ namespace VRET
             alertas = new PilaAlertas();
             raizConsola.Add(alertas);
 
+            // USS no tiene consultas de medios: el ancho disponible se traduce en una clase.
+            raizConsola.RegisterCallback<GeometryChangedEvent>(e =>
+                raizConsola.EnableInClassList("consola--estrecha", e.newRect.width < 1250f));
+
             raiz.Add(raizConsola);
             MostrarVista(Vista.Sesion);
             Refrescar();
@@ -190,13 +194,17 @@ namespace VRET
             return zona;
         }
 
-        /// <summary>Menú hamburguesa: Sesión, Pacientes y Registro.</summary>
+        /// <summary>Menú hamburguesa: Sesión, Pacientes, Registro y cerrar la aplicación.</summary>
         VisualElement CrearMenu()
         {
             var lista = Ui.Caja("menu-nav");
             lista.Add(ItemNav(Vista.Sesion, "Sesión"));
             lista.Add(ItemNav(Vista.Pacientes, "Pacientes"));
             lista.Add(ItemNav(Vista.Registro, "Registro"));
+            var salir = Ui.Caja("item-nav");
+            salir.Add(Ui.Texto("Cerrar aplicación", "item-nav__texto"));
+            salir.RegisterCallback<ClickEvent>(_ => Salir());
+            lista.Add(salir);
             Ui.Mostrar(lista, false);
             return lista;
         }
@@ -251,7 +259,7 @@ namespace VRET
             _ => "Sesión"
         };
 
-        // ─────────────── Acciones del operador ───────────────
+        // Acciones del operador
 
         /// <summary>
         /// Envía un comando al visor. Si se indica tipo y detalle, además lo anota en el registro
@@ -325,7 +333,6 @@ namespace VRET
         {
             if (Sesion == null || !Sesion.Activa) return;
             Sesion.Finalizar();
-            string ruta = Sesion.GuardarCsv(CarpetaSesiones);
 
             if (PacienteActual != null)
             {
@@ -334,14 +341,43 @@ namespace VRET
                 PacienteActual.ultimaSesion = DateTime.Now.ToString("o");
                 Pacientes.Guardar();
             }
-            Avisar(TipoAlerta.Exito, "Sesión guardada", ruta, 8f);
+            GuardarRegistro("Sesión guardada", 8f);
             MostrarVista(Vista.Registro);
         }
+
+        /// <summary>Guarda el CSV de la sesión y avisa del resultado, también si no se pudo escribir.</summary>
+        public void GuardarRegistro(string titulo, float segundos = 5f)
+        {
+            if (Sesion == null) return;
+            try
+            {
+                Avisar(TipoAlerta.Exito, titulo, Sesion.GuardarCsv(CarpetaSesiones), segundos);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // La sesión sigue en memoria: el botón Guardar de Registro permite reintentar.
+                Avisar(TipoAlerta.Error, "No se pudo guardar el registro",
+                    e.Message + " Si el archivo está abierto en otro programa, ciérrelo y guarde de nuevo desde Registro.", 15f);
+            }
+        }
+
+        /// <summary>Cierra la consola. La sesión en curso se guarda en OnApplicationQuit.</summary>
+        static void Salir()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.isPlaying = false;
+#else
+            Application.Quit();
+#endif
+        }
+
+        // Cerrar la ventana con una sesión en curso no debe perder el registro.
+        void OnApplicationQuit() => FinalizarSesion();
 
         public void Avisar(TipoAlerta tipo, string titulo, string mensaje, float segundos = 5f) =>
             alertas?.Mostrar(tipo, titulo, mensaje, segundos);
 
-        // ─────────────── Telemetría ───────────────
+        // Telemetría
 
         void AlRecibirEstado(EstadoVisor estado)
         {
@@ -381,7 +417,7 @@ namespace VRET
             }
         }
 
-        // ─────────────── Cada fotograma ───────────────
+        // Cada fotograma
 
         void Update()
         {

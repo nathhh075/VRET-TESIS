@@ -81,6 +81,11 @@ namespace VRET
         {
             string codigo = campoCodigo.value.Trim();
             if (codigo.Length == 0) { errorFormulario.text = "Escriba un código para el paciente (p. ej. M-014)."; return; }
+            if (!AlmacenPacientes.CodigoValido(codigo))
+            {
+                errorFormulario.text = "El código solo admite letras, números, guion y guion bajo (máximo 20 caracteres).";
+                return;
+            }
             if (!int.TryParse(campoEdad.value.Trim(), out int edad) || edad < 5 || edad > 99)
             {
                 errorFormulario.text = "La edad debe ser un número entre 5 y 99.";
