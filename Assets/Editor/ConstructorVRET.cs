@@ -63,6 +63,13 @@ public static class ConstructorVRET
         Informar("Iluminación", HornearIluminacion());
     }
 
+    [MenuItem("VRET/5. Colocar ciudad (Ciudad.fbx) en el entorno Edificio", priority = 104)]
+    static void MenuCiudad()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        Informar("Ciudad", ColocarCiudadEnEdificio());
+    }
+
     [MenuItem("VRET/Escenas del build/Visor (Android)", priority = 200)]
     static void MenuBuildVisor() => Informar("Escenas del build", FijarEscenasBuild(EscenaVisor));
 
@@ -150,7 +157,7 @@ public static class ConstructorVRET
     public static string HornearIluminacion()
     {
         // Las piezas fijas de estos modelos necesitan un segundo canal UV para el mapa de luz.
-        foreach (var modelo in new[] { "RuedaFortuna", "ZonaCalma" })
+        foreach (var modelo in new[] { "RuedaFortuna", "ZonaCalma", "Ciudad" })
         {
             var importador = (ModelImporter)AssetImporter.GetAtPath(CarpetaModelos + "/" + modelo + ".fbx");
             if (importador.generateSecondaryUV) continue;
@@ -248,6 +255,7 @@ public static class ConstructorVRET
         // Vecinos a los lados de la torre
         Bloque("Vecino", ciudad, new Vector3(-14f, 9f, -4f), new Vector3(12f, 18f, 12f), edificios);
         Bloque("Vecino", ciudad, new Vector3(14f, 15f, -4f), new Vector3(12f, 30f, 12f), edificios);
+        ColocarCiudad(ciudad);
         MarcarEstatico(ciudad);
 
         // Torre: se estira hasta la altura efectiva (pivote en la base)
@@ -286,6 +294,111 @@ public static class ConstructorVRET
             0f, 40f, 12f, new[] { barandas.gameObject }, new Renderer[] { pisoBalcon.GetComponent<Renderer>() });
         ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, 0.6f, null,
             ("Interior", 0), ("Puerta del balcón", 1), ("Borde del balcón", 2));
+    }
+
+    // Ciudad modelada en Blender (Assets/Modelos/Ciudad.fbx), a la derecha de la calle y frente al balcón.
+    // En Unity el modelo ocupa x -40..25, z -15..32; este desplazamiento deja su borde en x = 10 (tras la acera).
+    const string ModeloCiudad = CarpetaModelos + "/Ciudad.fbx";
+    const string CarpetaMeshy = CarpetaModelos + "/MODELOS EDIFICIOS/";
+    static readonly Vector3 PosicionCiudad = new Vector3(49.8f, 0f, 30.2f);
+
+    /// <summary>Agrega la ciudad a la escena Edificio que ya existe (la escena no se regenera).</summary>
+    public static string ColocarCiudadEnEdificio()
+    {
+        Scene escena = EditorSceneManager.OpenScene(CatalogoEntornos.Ruta(CatalogoEntornos.Edificio), OpenSceneMode.Single);
+        var ciudad = BuscarPorNombre(escena, "Ciudad");
+        if (ciudad == null) return "No se encontró el grupo Ciudad en la escena Edificio.";
+        if (ciudad.Find("Ciudad modelo") != null) return "La ciudad ya estaba en la escena Edificio; no se cambió nada.";
+        int quitados = ColocarCiudad(ciudad);
+        MarcarEstatico(ciudad);
+        EditorSceneManager.SaveScene(escena);
+        return "Ciudad colocada en la escena Edificio (se quitaron " + quitados + " bloques greybox que quedaban debajo).";
+    }
+
+    /// <summary>Copia Ciudad.fbx dentro de 'ciudad' con materiales URP y quita los bloques que tapa. Devuelve cuántos quitó.</summary>
+    static int ColocarCiudad(Transform ciudad)
+    {
+        var importador = (ModelImporter)AssetImporter.GetAtPath(ModeloCiudad);
+        if (importador.importCameras || importador.importLights)
+        {
+            importador.importCameras = false;   // la cámara y el sol de Blender no se usan aquí
+            importador.importLights = false;
+            importador.SaveAndReimport();
+        }
+
+        var materiales = new Dictionary<string, Material>
+        {
+            { "Material.002", MatCiudad("Ciudad torres", "Texturas/Ciudad/edificios_albedo.png",
+                CarpetaMeshy + "Meshy_AI_Isometric_Cityscape_1117165137_texture_fbx/Meshy_AI_Isometric_Cityscape_1117165137_texture_fbx/Meshy_AI_Isometric_Cityscape_1117165137_texture_normal.png",
+                "Texturas/Ciudad/edificios_metallic_smoothness.png") },
+            { "Material.001", MatCiudad("Ciudad calle", CarpetaMeshy + "Meshy_AI_Isometric_Cityscape_20261117_texture_fbx/Meshy_AI_Isometric_Cityscape_20261117_texture_fbx/Meshy_AI_Isometric_Cityscape_20261117_texture.png",
+                CarpetaMeshy + "Meshy_AI_Isometric_Cityscape_20261117_texture_fbx/Meshy_AI_Isometric_Cityscape_20261117_texture_fbx/Meshy_AI_Isometric_Cityscape_20261117_texture_normal.png") },
+            { "Material.003", MatCiudad("Ciudad torres gemelas", CarpetaMeshy + "Meshy_AI_Twin_Urban_Towers_20261117_texture_fbx/Meshy_AI_Twin_Urban_Towers_20261117_texture_fbx/Meshy_AI_Twin_Urban_Towers_20261117_texture.png",
+                CarpetaMeshy + "Meshy_AI_Twin_Urban_Towers_20261117_texture_fbx/Meshy_AI_Twin_Urban_Towers_20261117_texture_fbx/Meshy_AI_Twin_Urban_Towers_20261117_texture_normal.png") },
+            { "Carretera", MatCiudad("Ciudad asfalto", "Texturas/Ciudad/asfalto_albedo.png", "Texturas/Ciudad/asfalto_normal.png") },
+            { "Pintura_vial", Mat("Pintura vial", Hex("#E0A81E")) },
+        };
+
+        var modelo = Object.Instantiate(AssetDatabase.LoadAssetAtPath<GameObject>(ModeloCiudad), ciudad);
+        modelo.name = "Ciudad modelo";
+        modelo.transform.localPosition = PosicionCiudad;
+        var suelo = modelo.transform.Find("Suelo");   // el suelo de 1 km de Blender taparía la calle del entorno
+        if (suelo != null) Object.DestroyImmediate(suelo.gameObject);
+
+        var zona = new Bounds(modelo.transform.position, Vector3.zero);
+        foreach (var dibujo in modelo.GetComponentsInChildren<MeshRenderer>())
+        {
+            var lista = dibujo.sharedMaterials;
+            for (int i = 0; i < lista.Length; i++)
+                if (lista[i] != null && materiales.TryGetValue(lista[i].name, out var propio)) lista[i] = propio;
+            dibujo.sharedMaterials = lista;
+            zona.Encapsulate(dibujo.bounds);
+        }
+
+        int quitados = 0;
+        foreach (var dibujo in ciudad.GetComponentsInChildren<MeshRenderer>())
+        {
+            if (dibujo.transform.IsChildOf(modelo.transform) || dibujo.transform.parent != ciudad) continue;
+            string n = dibujo.name;
+            if (n != "Edificio" && n != "Tronco" && n != "Copa" && n != "Auto" && n != "Bus") continue;
+            if (!zona.Intersects(dibujo.bounds)) continue;
+            Object.DestroyImmediate(dibujo.gameObject);
+            quitados++;
+        }
+        return quitados;
+    }
+
+    /// <summary>Material URP con mapas de Assets/Modelos ('metalSuave': R = metálico, A = suavidad, como lo pide URP).</summary>
+    static Material MatCiudad(string nombre, string baseMap, string normalMap, string metalSuave = null)
+    {
+        var material = Mat(nombre, Color.white);
+        material.SetTexture("_BaseMap", Textura(baseMap, TextureImporterType.Default, true));
+        material.SetColor("_BaseColor", Color.white);
+        material.SetTexture("_BumpMap", Textura(normalMap, TextureImporterType.NormalMap, false));
+        material.EnableKeyword("_NORMALMAP");
+        if (metalSuave != null)
+        {
+            material.SetTexture("_MetallicGlossMap", Textura(metalSuave, TextureImporterType.Default, false));
+            material.EnableKeyword("_METALLICSPECGLOSSMAP");
+            material.SetFloat("_Smoothness", 1f);   // con mapa, la suavidad final = alfa del mapa × este valor
+        }
+        else material.SetFloat("_Smoothness", 0.25f);
+        EditorUtility.SetDirty(material);
+        return material;
+    }
+
+    static Texture2D Textura(string ruta, TextureImporterType tipo, bool srgb)
+    {
+        if (!ruta.StartsWith("Assets/")) ruta = CarpetaModelos + "/" + ruta;
+        var importador = (TextureImporter)AssetImporter.GetAtPath(ruta);
+        if (importador == null) { Debug.LogError("[VRET] Falta la textura " + ruta); return null; }
+        if (importador.textureType != tipo || importador.sRGBTexture != srgb)
+        {
+            importador.textureType = tipo;
+            importador.sRGBTexture = srgb;
+            importador.SaveAndReimport();
+        }
+        return AssetDatabase.LoadAssetAtPath<Texture2D>(ruta);
     }
 
     // Segundo nivel: rueda de la fortuna en un parque. La rueda no cambia de tamaño: la altura es
