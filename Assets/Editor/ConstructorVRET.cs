@@ -70,6 +70,13 @@ public static class ConstructorVRET
         Informar("Ciudad", ColocarCiudadEnEdificio());
     }
 
+    [MenuItem("VRET/6. Amueblar la habitación del edificio", priority = 105)]
+    static void MenuMobiliario()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        Informar("Mobiliario", AmueblarEdificio());
+    }
+
     [MenuItem("VRET/Escenas del build/Visor (Android)", priority = 200)]
     static void MenuBuildVisor() => Informar("Escenas del build", FijarEscenasBuild(EscenaVisor));
 
@@ -154,10 +161,19 @@ public static class ConstructorVRET
     /// viaja con el paciente sigue con luz en tiempo real, porque su sombra cambia con la altura.
     /// Hay que repetirlo después de regenerar un entorno.
     /// </summary>
-    public static string HornearIluminacion()
+    public static string HornearIluminacion() => HornearIluminacion(CatalogoEntornos.Todos);
+
+    /// <summary>Hornea solo los entornos indicados (los demás conservan su iluminación).</summary>
+    public static string HornearIluminacion(params string[] entornos)
     {
         // Las piezas fijas de estos modelos necesitan un segundo canal UV para el mapa de luz.
-        foreach (var modelo in new[] { "RuedaFortuna", "ZonaCalma", "Ciudad" })
+        // Solo los modelos de los entornos que se hornean: así no se reimporta lo que pertenece a otros.
+        var modelos = new List<string>();
+        if (System.Array.IndexOf(entornos, CatalogoEntornos.RuedaFortuna) >= 0) { modelos.Add("RuedaFortuna"); modelos.Add("Feria"); }
+        if (System.Array.IndexOf(entornos, CatalogoEntornos.Acantilado) >= 0) modelos.Add("Paisaje");
+        if (System.Array.IndexOf(entornos, CatalogoEntornos.ZonaCalma) >= 0) modelos.Add("ZonaCalma");
+        if (System.Array.IndexOf(entornos, CatalogoEntornos.Edificio) >= 0) modelos.Add("Ciudad");
+        foreach (var modelo in modelos)
         {
             var importador = (ModelImporter)AssetImporter.GetAtPath(CarpetaModelos + "/" + modelo + ".fbx");
             if (importador.generateSecondaryUV) continue;
@@ -189,7 +205,7 @@ public static class ConstructorVRET
             AssetDatabase.CreateAsset(ajustes, rutaAjustes);
         }
 
-        foreach (var entorno in CatalogoEntornos.Todos)
+        foreach (var entorno in entornos)
         {
             Scene escena = EditorSceneManager.OpenScene(CatalogoEntornos.Ruta(entorno), OpenSceneMode.Single);
             foreach (var luz in Object.FindObjectsByType<Light>(FindObjectsSortMode.None))
@@ -198,7 +214,7 @@ public static class ConstructorVRET
             if (!Lightmapping.Bake()) return "No se pudo hornear la iluminación de " + entorno + ".";
             EditorSceneManager.SaveScene(escena);
         }
-        return "Iluminación horneada en los " + CatalogoEntornos.Todos.Length + " entornos.";
+        return "Iluminación horneada en: " + string.Join(", ", entornos) + ".";
     }
 
     // Primer nivel: edificio con habitación, puerta y balcón. La planta sube con la altura.
@@ -271,8 +287,9 @@ public static class ConstructorVRET
         Bloque("Fachada izquierda", planta, new Vector3(-2.35f, 1.5f, 0.05f), new Vector3(3.5f, 3f, 0.1f), torre);
         Bloque("Fachada derecha", planta, new Vector3(2.35f, 1.5f, 0.05f), new Vector3(3.5f, 3f, 0.1f), torre);
         Bloque("Dintel", planta, new Vector3(0f, 2.6f, 0.05f), new Vector3(1.2f, 0.8f, 0.1f), marco);
-        Bloque("Marco izquierdo", planta, new Vector3(-0.63f, 1.1f, 0.05f), new Vector3(0.06f, 2.2f, 0.14f), marco);
-        Bloque("Marco derecho", planta, new Vector3(0.63f, 1.1f, 0.05f), new Vector3(0.06f, 2.2f, 0.14f), marco);
+        // Los marcos entran 3 cm en el vano: si su cara coincide con el canto de la fachada (x = ±0,60), parpadean.
+        Bloque("Marco izquierdo", planta, MarcoPosicion(-1f), MarcoTamano, marco);
+        Bloque("Marco derecho", planta, MarcoPosicion(1f), MarcoTamano, marco);
         var pisoBalcon = Bloque("Piso del balcón", planta, new Vector3(0f, -0.1f, 1f), new Vector3(4f, 0.2f, 2f), vidrio);
 
         var barandas = Grupo("Barandas", planta, Vector3.zero);
@@ -286,6 +303,7 @@ public static class ConstructorVRET
         foreach (float x in new[] { -1.97f, -1f, 0f, 1f, 1.97f })
             Bloque("Poste", barandas, new Vector3(x, 0.525f, 1.97f), new Vector3(0.04f, 1.05f, 0.04f), baranda);
 
+        Amueblar(planta);
         var ruta = Ruta("Ruta", planta, false,
             new Vector3(0f, 0f, -4.5f), new Vector3(0f, 0f, -0.6f), new Vector3(0f, 0f, 1.5f));
 
@@ -294,6 +312,57 @@ public static class ConstructorVRET
             0f, 40f, 12f, new[] { barandas.gameObject }, new Renderer[] { pisoBalcon.GetComponent<Renderer>() });
         ConfigurarRuta(entorno.AddComponent<RutaEntorno>(), ruta, 0.6f, null,
             ("Interior", 0), ("Puerta del balcón", 1), ("Borde del balcón", 2));
+    }
+
+    /// <summary>
+    /// Agrega los muebles de la habitación inicial (Mobiliario.fbx) y una luz de techo a la escena Edificio
+    /// que ya existe, sin regenerarla (la escena la trabaja también la ciudad de Nathalia). Si ya estaban, los cambia.
+    /// </summary>
+    public static string AmueblarEdificio()
+    {
+        Scene escena = EditorSceneManager.OpenScene(CatalogoEntornos.Ruta(CatalogoEntornos.Edificio), OpenSceneMode.Single);
+        var planta = BuscarPorNombre(escena, "Planta");
+        if (planta == null) return "No se encontró el grupo Planta en la escena Edificio.";
+        // Corrige los marcos de la puerta de escenas creadas antes del arreglo (parpadeaban con la fachada).
+        foreach (var (nombre, lado) in new[] { ("Marco izquierdo", -1f), ("Marco derecho", 1f) })
+        {
+            var marco = planta.Find(nombre);
+            if (marco == null) continue;
+            marco.localPosition = MarcoPosicion(lado);
+            marco.localScale = MarcoTamano;
+        }
+        foreach (var anterior in new[] { "Mobiliario", "Luz del techo" })
+        {
+            var objeto = planta.Find(anterior);
+            if (objeto != null) Object.DestroyImmediate(objeto.gameObject);
+        }
+        Amueblar(planta);
+        EditorSceneManager.SaveScene(escena);
+        return "Habitación del edificio amueblada (Mobiliario y luz de techo).";
+    }
+
+    static Vector3 MarcoPosicion(float lado) => new Vector3(lado * 0.615f, 1.1f, 0.05f);
+    static readonly Vector3 MarcoTamano = new Vector3(0.09f, 2.2f, 0.14f);
+
+    /// <summary>
+    /// Los muebles suben con la planta, así que no se hornean: los ilumina una luz de techo en tiempo
+    /// real, sin sombras (lo más barato en el visor), además del sol.
+    /// </summary>
+    static void Amueblar(Transform planta)
+    {
+        Mat("Bombilla", Hex("#FFE6A0"), sinLuz: true);
+        Mat("Madera", Hex("#CDBA9C"), textura: "Madera");
+        Mat("Madera oscura", Hex("#9A7A60"), textura: "Madera", tenir: true);
+        Pieza("Mobiliario", "Mobiliario", planta, Vector3.zero, crearMateriales: true);
+        var luz = new GameObject("Luz del techo").AddComponent<Light>();
+        luz.transform.SetParent(planta, false);
+        luz.transform.localPosition = new Vector3(0f, 2.6f, -3f);
+        luz.type = LightType.Point;
+        luz.range = 7f;
+        luz.intensity = 1.6f;
+        luz.color = new Color(1f, 0.9f, 0.75f);
+        luz.shadows = LightShadows.None;
+        luz.lightmapBakeType = LightmapBakeType.Realtime;
     }
 
     // Ciudad modelada en Blender (Assets/Modelos/Ciudad.fbx), a la derecha de la calle y frente al balcón.
@@ -411,31 +480,61 @@ public static class ConstructorVRET
 
         var pasto = Mat("Pasto", Hex("#9CC59A"));
         var camino = Mat("Camino", Hex("#D9CBB0"));
-        var copa = Mat("Árbol", Hex("#7FA68A"));
-        var tronco = Mat("Tronco", Hex("#7A6552"));
         var acero = Mat("Estructura de acero", Hex("#E2E5E8"));
-        var colores = new[] { Mat("Góndolas", Hex("#E9675A")), Mat("Carro", Hex("#2F6FB0")), Mat("Aro de la rueda", Hex("#F2C14E")) };
+        var colores = new[] { Mat("Góndolas", Hex("#E9675A")), Mat("Carro", Hex("#2F6FB0")), Mat("Aro de la rueda", Hex("#F2C14E"), textura: "AceroAmarillo") };
+        // Los modelos los toman por nombre (Pieza): tienen que existir antes de copiar las piezas.
+        Mat("Acero", Hex("#E8EAEC"), textura: "AceroBlanco");
+        Mat("Madera", Hex("#CDBA9C"), textura: "Madera");
+        Mat("Acera", Hex("#C9CED4"), textura: "Hormigon");
+        Mat("Bombilla", Hex("#FFE6A0"), sinLuz: true);
 
         // Parque (no se mueve)
         var parque = Grupo("Parque", raiz, Vector3.zero);
         Plano("Suelo", parque, Vector3.zero, 40f, pasto);
-        Bloque("Sendero", parque, new Vector3(0f, 0.02f, -22f), new Vector3(4f, 0.04f, 40f), camino);
-        var azar = new System.Random(3);
-        for (int i = 0; i < 26; i++)
+        // Más allá del suelo horneado, pasto sin mapa de luz hasta el horizonte (desde la cima se veía el borde).
+        var horizonte = Grupo("Horizonte", raiz, Vector3.zero);
+        Plano("Pasto lejano", horizonte, new Vector3(0f, -0.05f, 0f), 300f, pasto);
+        MarcarEstatico(horizonte, horneado: false);
+        // Fondo lejano barato: una banda con la silueta de colinas, bosques y un pueblo (textura sin luz)
+        // y arboledas sueltas más cerca. Una sola pieza cada una, sin mapa de luz.
+        var importadorPanorama = (TextureImporter)AssetImporter.GetAtPath(CarpetaModelos + "/Texturas/Panorama.png");
+        if (importadorPanorama != null && importadorPanorama.wrapModeV != TextureWrapMode.Clamp)
         {
-            float angulo = (float)(azar.NextDouble() * math.PI * 2);
-            float distancia = 42f + (float)azar.NextDouble() * 50f;
-            var centro = new Vector3(math.cos(angulo) * distancia, 0f, math.sin(angulo) * distancia);
-            Bloque("Tronco", parque, centro + Vector3.up * 1.2f, new Vector3(0.4f, 2.4f, 0.4f), tronco);
-            Bloque("Copa", parque, centro + Vector3.up * 3.6f, Vector3.one * (3f + (float)azar.NextDouble() * 2f), copa, PrimitiveType.Sphere);
+            importadorPanorama.wrapModeV = TextureWrapMode.Clamp;   // da la vuelta en horizontal, no en vertical
+            importadorPanorama.SaveAndReimport();
         }
+        // Un poco más oscuro y alto que el modelo: con la bruma pintada casi no se distinguía del cielo.
+        Mat("Panorama", Hex("#C9D3CC"), sinLuz: true, textura: "Panorama", tenir: true);
+        Pieza("Fondo", "Panorama", horizonte, Vector3.zero, crearMateriales: true).transform.localScale = PanoramaEscala;
+        Pieza("Fondo", "Bosque", horizonte, Vector3.zero, crearMateriales: true);
+        MarcarEstatico(horizonte, horneado: false);
+        Bloque("Sendero", parque, new Vector3(0f, 0.02f, -22f), new Vector3(4f, 0.04f, 40f), camino);
+        // Árboles del parque (Feria.fbx), ya colocados lejos de los juegos y del sendero.
+        Mat("Follaje", Hex("#7FA68A"), textura: "Follaje");
+        Mat("Corteza", Hex("#7A6552"), textura: "Corteza");
+        Pieza("Feria", "ParqueArboles", parque, Vector3.zero, crearMateriales: true);
         Pieza("RuedaFortuna", "Soporte", parque, Vector3.zero);
+        // Juegos de feria alrededor, modelados en su sitio (Feria.fbx), y faroles a los lados del sendero.
+        Mat("Lona roja", Hex("#D9453F"), textura: "Lona", tenir: true);
+        Mat("Lona blanca", Hex("#F4F0E6"), textura: "Lona", tenir: true);
+        Mat("Madera oscura", Hex("#9A7A60"), textura: "Madera", tenir: true);
+        foreach (var juego in new[] { "FeriaCarrusel", "FeriaAtracciones", "FeriaPuestos" })
+            Pieza("Feria", juego, parque, Vector3.zero, crearMateriales: true);
+        var faroles = new List<Vector3>();
+        for (float z = -40f; z <= -10f; z += 10f)
+        {
+            faroles.Add(new Vector3(-3.4f, 0f, z));
+            faroles.Add(new Vector3(3.4f, 0f, z + 5f));
+        }
+        Faroles(parque, faroles);
         MarcarEstatico(parque);
+        Cielo(raiz);
 
         // Origen en el eje. La ruta pasa por el piso de las cabinas, que cuelgan 'colgado' metros bajo el aro.
         var rueda = Grupo("Rueda", raiz, new Vector3(0f, alturaEje, 0f));
         var rotor = Grupo("Rotor", rueda, Vector3.zero);
         Pieza("RuedaFortuna", "Rotor", rotor, Vector3.zero);
+        rotor.gameObject.AddComponent<SonidoRueda>();   // motor y crujidos mientras gira
         var puntos = new Vector3[cabinas];
         for (int i = 0; i < cabinas; i++)
         {
@@ -494,6 +593,63 @@ public static class ConstructorVRET
         return 3.35f - 3f * s - 6f * s * (1f - s);
     }
 
+    /// <summary>
+    /// El cable de Tirolesa.fbx sale de generar_modelos.py y la ruta de AlturaCable: si alguien cambia
+    /// las medidas en un solo lado, la polea deja de colgar del cable. Compara alto, bajo y largo.
+    /// </summary>
+    static bool ComprobarCable(Renderer cable, Vector3 origen)
+    {
+        const float inicio = -0.6f, fin = 70.6f, tolerancia = 0.05f;   // tolerancia > radio del cable (1,6 cm)
+        float alto = float.MinValue, bajo = float.MaxValue;
+        for (int i = 0; i <= 400; i++)
+        {
+            float y = AlturaCable(Mathf.Lerp(inicio, fin, i / 400f));
+            alto = Mathf.Max(alto, y);
+            bajo = Mathf.Min(bajo, y);
+        }
+        var caja = cable.bounds;
+        bool coincide = Mathf.Abs(caja.max.y - origen.y - alto) < tolerancia && Mathf.Abs(caja.min.y - origen.y - bajo) < tolerancia
+                        && Mathf.Abs(caja.min.z - origen.z - inicio) < tolerancia && Mathf.Abs(caja.max.z - origen.z - fin) < tolerancia;
+        if (!coincide)
+            Debug.LogError("[VRET] El cable de Tirolesa.fbx no coincide con ConstructorVRET.AlturaCable (alto " + (caja.max.y - origen.y) + " / " + alto
+                           + ", bajo " + (caja.min.y - origen.y) + " / " + bajo + "). Use las mismas medidas en generar_modelos.py y en AlturaCable.");
+        return coincide;
+    }
+
+    static readonly Vector3 PanoramaEscala = new Vector3(1f, 1.7f, 1f);
+
+    // Textura de roca con estratos si el generador de modelos la creó; si no, la de piedra.
+    static string TexturaRoca => File.Exists(CarpetaModelos + "/Texturas/RocaEstratos.png") ? "RocaEstratos" : "Piedra";
+
+    /// <summary>Nubes lejanas (Cielo.fbx) para la rueda y el acantilado. Fijas, pero sin hornear: están demasiado lejos.</summary>
+    static void Cielo(Transform raiz)
+    {
+        var cielo = Grupo("Cielo", raiz, Vector3.zero);
+        Pieza("Cielo", "Nubes", cielo, Vector3.zero, crearMateriales: true);
+        MarcarEstatico(cielo, horneado: false);
+    }
+
+    /// <summary>
+    /// Faroles de la feria con una luz horneada cálida en la bombilla. Son fijos, así que su luz no
+    /// cuesta nada en el visor: queda pintada en el mapa de luz del suelo y los puestos.
+    /// </summary>
+    static void Faroles(Transform padre, List<Vector3> posiciones)
+    {
+        Mat("Bombilla", Hex("#FFE6A0"), sinLuz: true);
+        foreach (var posicion in posiciones)
+        {
+            var farol = Pieza("Feria", "Farol", padre, posicion, crearMateriales: true);
+            var luz = new GameObject("Luz del farol").AddComponent<Light>();
+            luz.transform.SetParent(farol.transform, false);
+            luz.transform.position = new Vector3(posicion.x, farol.GetComponent<Renderer>().bounds.max.y - 0.3f, posicion.z);
+            luz.type = LightType.Point;
+            luz.range = 8f;
+            luz.intensity = 2.5f;
+            luz.color = new Color(1f, 0.82f, 0.55f);
+            luz.lightmapBakeType = LightmapBakeType.Baked;
+        }
+    }
+
     // Tercer nivel: tirolesa entre dos acantilados, sin contención en el trayecto. Los acantilados
     // suben y bajan enteros con la cumbre; lo que sobra queda bajo el suelo del valle.
     static void ConstruirAcantilado(Transform raiz)
@@ -504,26 +660,27 @@ public static class ConstructorVRET
 
         var valle = Mat("Valle", Hex("#8FB07E"));
         var rio = Mat("Río", Hex("#6FA8C9"));
-        var montana = Mat("Montaña lejana", Hex("#9AA9B5"));
-        var copa = Mat("Árbol", Hex("#7FA68A"));
+        Mat("Bombilla", Hex("#FFE6A0"), sinLuz: true);
+        Mat("Acero", Hex("#E8EAEC"), textura: "AceroBlanco");
+        Mat("Madera", Hex("#CDBA9C"), textura: "Madera");
+        Mat("Acera", Hex("#C9CED4"), textura: "Hormigon");
+        Mat("Roca", Hex("#8A8F96"), textura: TexturaRoca);
+        Mat("Pradera", Hex("#A8D5A2"), textura: "Pasto");
+        Mat("Plataforma (transparente)", Hex("#C9A27A"), transparente: true, textura: "Madera");
 
         var paisaje = Grupo("Paisaje", raiz, Vector3.zero);
         Plano("Valle", paisaje, new Vector3(0f, 0f, 35f), 40f, valle);
         Bloque("Río", paisaje, new Vector3(0f, 0.03f, 35f), new Vector3(400f, 0.04f, 8f), rio);
-        var azar = new System.Random(11);
-        for (int i = 0; i < 30; i++)
-        {
-            var centro = new Vector3((float)(azar.NextDouble() * 160 - 80), 0f, 12f + (float)azar.NextDouble() * 46f);
-            if (Mathf.Abs(centro.z - 35f) < 6f) continue;
-            Bloque("Copa", paisaje, centro + Vector3.up * 2.5f, Vector3.one * (3f + (float)azar.NextDouble() * 3f), copa, PrimitiveType.Sphere);
-        }
-        for (int i = 0; i < 9; i++)
-        {
-            float alto = 60f + (float)azar.NextDouble() * 90f;
-            Bloque("Montaña", paisaje, new Vector3(-200f + i * 50f, alto / 2f - 10f, 240f + (float)azar.NextDouble() * 60f),
-                new Vector3(70f, alto, 60f), montana, PrimitiveType.Sphere);
-        }
+        // Árboles, arbustos, rocas, puente, cabaña y montañas del valle (Paisaje.fbx, modelados en su sitio).
+        Pieza("Paisaje", "ValleArboles", paisaje, Vector3.zero, crearMateriales: true);
+        Pieza("Paisaje", "ValleDetalles", paisaje, Vector3.zero, crearMateriales: true);
         MarcarEstatico(paisaje);
+        // Las montañas quedan lejos y son enormes: hornearlas gastaría el mapa de luz sin que se note.
+        var lejos = Grupo("Montañas", raiz, Vector3.zero);
+        Mat("Roca montana", Hex("#8C8F94"), textura: TexturaRoca);
+        Pieza("Paisaje", "Montanas", lejos, Vector3.zero, crearMateriales: true);
+        MarcarEstatico(lejos, horneado: false);
+        Cielo(raiz);
 
         var cumbre = Grupo("Cumbre", raiz, new Vector3(0f, 40f, 0f));
         var barandas = new GameObject[2];
@@ -537,10 +694,11 @@ public static class ConstructorVRET
             Pieza("Tirolesa", "PlataformaEstructura", cumbre, borde, giro);
             pisos[i] = Pieza("Tirolesa", "PlataformaPiso", cumbre, borde, giro).GetComponent<Renderer>();
             barandas[i] = Pieza("Tirolesa", "PlataformaBarandas", cumbre, borde, giro);
+            Pieza("Paisaje", "CumbreDetalles", cumbre, borde, giro, crearMateriales: true);   // árboles, banca, letrero, faroles
         }
         Pieza("Tirolesa", "Torre", cumbre, new Vector3(0f, 0f, -0.6f));
         Pieza("Tirolesa", "Torre", cumbre, new Vector3(0f, AlturaCable(otroLado + 0.6f) - AlturaCable(-0.6f), otroLado + 0.6f), 180f);
-        Pieza("Tirolesa", "Cable", cumbre, Vector3.zero);
+        ComprobarCable(Pieza("Tirolesa", "Cable", cumbre, Vector3.zero).GetComponent<Renderer>(), cumbre.position);
 
         // El paciente camina por la plataforma y luego cuelga del cable, 'colgado' metros por debajo.
         var puntos = new List<Vector3> { new Vector3(0f, 0f, 0.4f), new Vector3(0f, 0f, salida) };
@@ -551,6 +709,18 @@ public static class ConstructorVRET
         }
         var ruta = Ruta("Ruta", cumbre, false, puntos.ToArray());
         var polea = Pieza("Tirolesa", "Polea", cumbre, puntos[0]).transform;
+        // Ruedas y arnés aparte, con el pivote en su eje y en el gancho, para que PoleaTirolesa los anime.
+        var ruedas = new[]
+        {
+            Pieza("Tirolesa", "PoleaRueda", polea, new Vector3(0f, colgado + 0.066f, -0.09f)).transform,
+            Pieza("Tirolesa", "PoleaRueda", polea, new Vector3(0f, colgado + 0.066f, 0.09f)).transform
+        };
+        var arnes = Pieza("Tirolesa", "PoleaArnes", polea, new Vector3(0f, colgado - 0.17f, 0f)).transform;
+        var animacion = new SerializedObject(polea.gameObject.AddComponent<PoleaTirolesa>());
+        Lista(animacion.FindProperty("ruedas"), ruedas);
+        animacion.FindProperty("arnes").objectReferenceValue = arnes;
+        animacion.FindProperty("finPlataforma").floatValue = salida;
+        animacion.ApplyModifiedPropertiesWithoutUndo();
 
         var entorno = raiz.gameObject;
         ConfigurarParametros(entorno.AddComponent<ParametrosEntorno>(), cumbre, new Transform[0], 15f, 80f, 40f, barandas, pisos);
@@ -776,9 +946,26 @@ public static class ConstructorVRET
     }
 
     /// <summary>Copia una pieza de un FBX de Assets/Modelos y le pone los materiales del proyecto que se llaman igual.</summary>
-    static GameObject Pieza(string modelo, string nombre, Transform padre, Vector3 posicion, float giroY = 0f)
+    // Materiales sin textura de los modelos nuevos (Feria, Cielo, Paisaje, Mobiliario) y su color.
+    static readonly Dictionary<string, string> ColoresModelosNuevos = new Dictionary<string, string>
     {
-        var origen = AssetDatabase.LoadAssetAtPath<GameObject>(CarpetaModelos + "/" + modelo + ".fbx").transform.Find(nombre);
+        { "Pintura azul", "#3F7FD0" }, { "Pintura verde", "#4FB36B" }, { "Pintura rosa", "#EF8FB0" },
+        { "Tela", "#7E9CC0" }, { "Tela verde", "#7BA383" }, { "Alfombra", "#B5655A" },
+        { "Nube", "#F8FAFF" }, { "Pantalla", "#1E2430" }, { "Ceramica", "#D98E6B" },
+    };
+
+    /// <param name="crearMateriales">Crea o colorea los materiales de ColoresModelosNuevos (modelos nuevos).</param>
+    static GameObject Pieza(string modelo, string nombre, Transform padre, Vector3 posicion, float giroY = 0f, bool crearMateriales = false)
+    {
+        string archivo = CarpetaModelos + "/" + modelo + ".fbx";
+        var fbx = AssetDatabase.LoadAssetAtPath<GameObject>(archivo);
+        var origen = fbx != null ? fbx.transform.Find(nombre) : null;
+        // Un FBX con una sola malla (Cielo, Mobiliario) se importa con la malla en la raíz.
+        if (origen == null && fbx != null && fbx.transform.childCount == 0 && fbx.GetComponent<MeshRenderer>() != null) origen = fbx.transform;
+        if (origen == null)
+            throw new System.InvalidOperationException(fbx == null
+                ? "No se encontró " + archivo + ". Genérelo con Assets/Modelos/Fuente~/generar_modelos.py."
+                : archivo + " no tiene la pieza '" + nombre + "'. Regenere los modelos con generar_modelos.py.");
         var pieza = Object.Instantiate(origen.gameObject, padre);
         pieza.name = nombre;
         pieza.transform.localPosition = posicion;
@@ -789,28 +976,40 @@ public static class ConstructorVRET
         for (int i = 0; i < materiales.Length; i++)
         {
             var propio = AssetDatabase.LoadAssetAtPath<Material>(CarpetaMateriales + "/" + materiales[i].name + ".mat");
+            if (crearMateriales && ColoresModelosNuevos.TryGetValue(materiales[i].name, out string hex))
+            {
+                // El FBX de Blender no trae el color: sale de esta tabla (la misma que COLORES en generar_modelos.py).
+                propio = Mat(materiales[i].name, Hex(hex));
+                propio.SetColor("_BaseColor", Hex(hex));
+                EditorUtility.SetDirty(propio);
+            }
+            else if (propio == null && crearMateriales)
+                Debug.LogWarning("[VRET] " + archivo + " usa el material '" + materiales[i].name + "', que no está en ColoresModelosNuevos.");
             if (propio != null) materiales[i] = propio;
         }
         dibujo.sharedMaterials = materiales;
         return pieza;
     }
 
-    static void MarcarEstatico(Transform grupo)
+    /// <param name="horneado">false: fijo para agrupar al dibujar, pero sin mapa de luz (objetos lejanos y enormes).</param>
+    static void MarcarEstatico(Transform grupo, bool horneado = true)
     {
+        var banderas = StaticEditorFlags.BatchingStatic | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic;
+        if (horneado) banderas |= StaticEditorFlags.ContributeGI;
         foreach (Transform hijo in grupo.GetComponentsInChildren<Transform>(true))
-            GameObjectUtility.SetStaticEditorFlags(hijo.gameObject,
-                StaticEditorFlags.BatchingStatic | StaticEditorFlags.ContributeGI | StaticEditorFlags.OccluderStatic | StaticEditorFlags.OccludeeStatic);
+            GameObjectUtility.SetStaticEditorFlags(hijo.gameObject, banderas);
     }
 
     /// <summary>Material del proyecto con ese nombre; lo crea si falta. 'textura' es un PNG de Assets/Modelos/Texturas.</summary>
-    static Material Mat(string nombre, Color color, bool transparente = false, bool sinLuz = false, string textura = null)
+    /// <param name="tenir">Con textura, conserva el color como tinte (texturas claras como Lona); si no, el color lo da la textura.</param>
+    static Material Mat(string nombre, Color color, bool transparente = false, bool sinLuz = false, string textura = null, bool tenir = false)
     {
         // Nombre de archivo sin tildes ni eñes (evita problemas con git entre equipos).
         string archivo = nombre.Replace('á', 'a').Replace('é', 'e').Replace('í', 'i').Replace('ó', 'o')
                                .Replace('ú', 'u').Replace('ñ', 'n').Replace('Á', 'A').Replace('Í', 'I');
         string ruta = CarpetaMateriales + "/" + archivo + ".mat";
         var existente = AssetDatabase.LoadAssetAtPath<Material>(ruta);
-        if (existente != null) return Texturizar(existente, textura);
+        if (existente != null) return Texturizar(existente, textura, tenir ? color : Color.white);
 
         var material = new Material(Shader.Find(sinLuz ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit")) { name = nombre };
         material.SetColor("_BaseColor", color);
@@ -830,15 +1029,14 @@ public static class ConstructorVRET
             material.renderQueue = (int)RenderQueue.Transparent;
         }
         AssetDatabase.CreateAsset(material, ruta);
-        return Texturizar(material, textura);
+        return Texturizar(material, textura, tenir ? color : Color.white);
     }
 
-    static Material Texturizar(Material material, string textura)
+    static Material Texturizar(Material material, string textura, Color tinte)
     {
         if (textura == null) return material;
-        // El color lo da la textura: el color base queda en blanco para no teñirla.
         material.SetTexture("_BaseMap", AssetDatabase.LoadAssetAtPath<Texture2D>(CarpetaModelos + "/Texturas/" + textura + ".png"));
-        material.SetColor("_BaseColor", Color.white);
+        material.SetColor("_BaseColor", tinte);
         EditorUtility.SetDirty(material);
         return material;
     }

@@ -46,6 +46,9 @@ namespace VRET
         string entornoPedido = "";
         int ultimaParadaVista = -1;
         bool emergenciaVista;
+        int felicitacionesVistas = -1;
+        readonly InterpoladorEstado interpolador = new InterpoladorEstado();
+        AvatarPaciente avatar;   // el cuerpo del paciente en la réplica, igual que en el visor
         float proximoRefresco;
 
         public ClienteConsola Cliente { get; private set; }
@@ -66,10 +69,13 @@ namespace VRET
             Cliente = GetComponent<ClienteConsola>();
             Cargador = GetComponent<CargadorEntornos>();
             Pacientes = new AlmacenPacientes(CarpetaDatos);
+            avatar = AvatarPaciente.Crear("Avatar del paciente (réplica)");
 
             Cliente.alRecibirEstado += AlRecibirEstado;
             Cliente.alConectar += () =>
             {
+                felicitacionesVistas = -1;
+                interpolador.Limpiar();
                 Avisar(TipoAlerta.Exito, "Visor conectado", Cliente.DireccionVisor);
                 Anotar(RegistroSesion.TipoConexion, "Visor conectado (" + Cliente.DireccionVisor + ")");
             };
@@ -78,6 +84,7 @@ namespace VRET
                 Avisar(TipoAlerta.Error, "Se perdió la conexión con el visor", "La consola intentará reconectarse sola.");
                 Anotar(RegistroSesion.TipoConexion, "Conexión perdida con el visor");
                 if (camaraReplica != null) camaraReplica.Activar(false);
+                interpolador.Limpiar();
             };
         }
 
@@ -276,6 +283,17 @@ namespace VRET
             return true;
         }
 
+        /// <summary>
+        /// Altura de los pies del paciente sobre el suelo del entorno. Sale de la ruta, así que en la
+        /// tirolesa baja con el cable; sin ruta es la altura del entorno.
+        /// </summary>
+        public float AlturaPaciente(EstadoVisor estado)
+        {
+            var ruta = Cargador.Ruta;
+            return ruta != null && Cargador.EscenaActual == estado.entorno
+                ? Mathf.Max(0f, ruta.AlturaEn(estado.distancia)) : estado.altura;
+        }
+
         public void Anotar(string tipo, string detalle, int suds = -1)
         {
             if (Sesion != null && Sesion.Activa) Sesion.Anotar(tipo, detalle, suds);
@@ -295,6 +313,13 @@ namespace VRET
             Anotar(RegistroSesion.TipoEntorno, "Peldaño " + (indice + 1) + ": " + peldano.Nombre + " · " + peldano.Detalle.ToLowerInvariant());
         }
 
+        /// <summary>Refuerzo positivo: el visor muestra una felicitación y suena un efecto. Se anota al confirmarlo el visor.</summary>
+        public void Felicitar()
+        {
+            if (Ordenar(new Comando(Accion.Felicitar)))
+                Avisar(TipoAlerta.Info, "Felicitación enviada", "El paciente ve el mensaje y oye el sonido de logro.", 3f);
+        }
+
         public void Emergencia()
         {
             if (!Ordenar(new Comando(Accion.Emergencia))) return;
@@ -311,8 +336,11 @@ namespace VRET
                 Avisar(TipoAlerta.Advertencia, "No hay una sesión en curso", "Inicie una sesión para registrar el SUDS.");
                 return;
             }
-            string lugar = Cliente.UltimoEstado != null ? CatalogoEntornos.NombreVisible(Cliente.UltimoEstado.entorno) : "sin visor";
-            Sesion.Anotar(RegistroSesion.TipoSuds, "SUDS " + valor + " (" + lugar + (PeldanoActual >= 0 ? ", peldaño " + (PeldanoActual + 1) : "") + ")", valor);
+            var estado = Cliente.UltimoEstado;
+            string lugar = estado != null
+                ? CatalogoEntornos.NombreVisible(estado.entorno) + ", " + PantallaSesion.Numero(AlturaPaciente(estado), "0.#") + " m"
+                : "sin visor";
+            Sesion.Anotar(RegistroSesion.TipoSuds, "SUDS " + valor + " · " + EscalaSuds.Ancla(valor) + " (" + lugar + (PeldanoActual >= 0 ? ", peldaño " + (PeldanoActual + 1) : "") + ")", valor);
             Avisar(TipoAlerta.Info, "SUDS registrado", valor + " a los " + RegistroSesion.FormatoTiempo(Sesion.Segundos), 3f);
         }
 
@@ -387,21 +415,26 @@ namespace VRET
                 entornoPedido = entorno;
                 Cargador.Cargar(entorno);
                 ultimaParadaVista = -1;
+                interpolador.Limpiar();   // las distancias de otro entorno no se interpolan
             }
 
             bool mismoEntorno = !Cargador.Cargando && Cargador.EscenaActual == entorno && entorno.Length > 0;
-            if (mismoEntorno)
+            interpolador.Agregar(Time.unscaledTimeAsDouble, new InterpoladorEstado.Muestra
             {
-                // El mismo componente que en el visor, con los valores que el visor confirma.
-                if (Cargador.Parametros != null) Cargador.Parametros.Aplicar(estado.altura, estado.barandas, estado.transparencia);
-                if (Cargador.Ruta != null) Cargador.Ruta.UbicarVehiculo(estado.distancia);
-            }
-
-            if (camaraReplica != null)
-            {
-                camaraReplica.FijarPose(estado.cabezaPosicion, estado.cabezaRotacion);
-                camaraReplica.Activar(mismoEntorno);
-            }
+                tiempo = estado.tiempo,
+                cabeza = estado.cabezaPosicion,
+                rotacion = estado.cabezaRotacion,
+                altura = estado.altura,
+                distancia = estado.distancia,
+                suelo = estado.sueloAltura,
+                // Un visor anterior al avatar no manda manos: su rotación llega en cero.
+                izquierdaVisible = estado.manoIzquierdaVisible && Valida(estado.manoIzquierdaRotacion),
+                derechaVisible = estado.manoDerechaVisible && Valida(estado.manoDerechaRotacion),
+                manoIzquierda = estado.manoIzquierdaPosicion,
+                giroIzquierda = estado.manoIzquierdaRotacion,
+                manoDerecha = estado.manoDerechaPosicion,
+                giroDerecha = estado.manoDerechaRotacion,
+            });
 
             // Eventos del visor que quedan en el registro.
             if (estado.ultimaParada != ultimaParadaVista)
@@ -410,6 +443,12 @@ namespace VRET
                     Anotar(RegistroSesion.TipoRecorrido, "Llegó a " + Cargador.Ruta.NombreParada(estado.ultimaParada));
                 ultimaParadaVista = estado.ultimaParada;
             }
+            if (felicitacionesVistas >= 0 && estado.felicitaciones > felicitacionesVistas)
+                Anotar(RegistroSesion.TipoRefuerzo, estado.felicitacionAutomatica && Cargador.Ruta != null && estado.ultimaParada >= 0
+                    ? "Felicitación automática al llegar a " + Cargador.Ruta.NombreParada(estado.ultimaParada)
+                    : "Felicitación al paciente");
+            felicitacionesVistas = estado.felicitaciones;
+
             if (estado.emergencia != emergenciaVista)
             {
                 emergenciaVista = estado.emergencia;
@@ -418,6 +457,43 @@ namespace VRET
         }
 
         // Cada fotograma
+
+        /// <summary>
+        /// La réplica se dibuja con el estado interpolado: la cabeza, la altura y el vehículo avanzan
+        /// juntos en cada fotograma, en vez de saltar cada vez que llega un mensaje del visor.
+        /// </summary>
+        void LateUpdate()
+        {
+            var estado = Cliente.UltimoEstado;
+            if (estado == null) return;
+            string entorno = estado.entorno ?? "";
+            bool mismoEntorno = !Cargador.Cargando && Cargador.EscenaActual == entorno && entorno.Length > 0;
+            var ruta = Cargador.Ruta;
+            float largoCerrada = ruta != null && ruta.Cerrada ? estado.longitud : 0f;
+            if (!interpolador.Evaluar(Time.unscaledTimeAsDouble, largoCerrada, out var m)) { if (avatar != null) avatar.Mostrar(false); return; }
+            if (mismoEntorno)
+            {
+                // El mismo componente que en el visor, con los valores que el visor confirma.
+                if (Cargador.Parametros != null) Cargador.Parametros.Aplicar(m.altura, estado.barandas, estado.transparencia);
+                if (ruta != null) ruta.UbicarVehiculo(m.distancia);
+            }
+            if (camaraReplica != null)
+            {
+                camaraReplica.FijarPose(m.cabeza, m.rotacion);
+                camaraReplica.Activar(mismoEntorno);
+            }
+            if (avatar != null)
+            {
+                var polea = mismoEntorno && ruta != null && ruta.Vehiculo != null ? ruta.Vehiculo.GetComponent<PoleaTirolesa>() : null;
+                avatar.Actualizar(new AvatarPaciente.Pose(m.cabeza, m.rotacion, mismoEntorno && !estado.cargando),
+                    new AvatarPaciente.Pose(m.manoIzquierda, m.giroIzquierda, m.izquierdaVisible),
+                    new AvatarPaciente.Pose(m.manoDerecha, m.giroDerecha, m.derechaVisible),
+                    m.suelo, mismoEntorno && ruta != null ? ruta.Vehiculo : null, polea != null && polea.EnCable, Time.unscaledDeltaTime);
+                if (polea != null && avatar.Visible) polea.SeguirCuerpo(avatar.Cintura, avatar.Frente);
+            }
+        }
+
+        static bool Valida(Quaternion q) => q.x * q.x + q.y * q.y + q.z * q.z + q.w * q.w > 0.5f;
 
         void Update()
         {

@@ -8,7 +8,7 @@ using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
 /// <summary>
-/// Pantalla de sesión de la consola: las dos tarjetas de la derecha son un acordeón.
+/// Pantalla de sesión de la consola: las tres tarjetas de la derecha son un acordeón.
 /// Con la variable de entorno VRET_CAPTURAS (una carpeta) guarda además capturas de la
 /// consola en varios tamaños de pantalla, para revisar el diseño sin abrir el editor.
 /// </summary>
@@ -29,21 +29,27 @@ public class PruebaPantallaSesion
         var raiz = documento.rootVisualElement;
         var recorrido = raiz.Q(className: "panel-control");
         var malestar = raiz.Q(className: "suds-card");
+        var observaciones = raiz.Q(className: "observaciones-card");
         Assert.NotNull(recorrido);
         Assert.NotNull(malestar);
+        Assert.NotNull(observaciones);
         Func<VisualElement, bool> abierta = tarjeta => tarjeta.ClassListContains("colapsable--abierto");
 
-        Assert.IsTrue(abierta(recorrido) && !abierta(malestar), "Al empezar solo está abierto Recorrido");
+        Assert.IsTrue(abierta(recorrido) && !abierta(malestar) && !abierta(observaciones), "Al empezar solo está abierto Recorrido");
 
         yield return Clic(malestar.Q(className: "colapsable__cabecera"));
         Assert.IsTrue(abierta(malestar) && !abierta(recorrido), "Abrir Malestar debe cerrar Recorrido");
         yield return Capturar(documento, "consola_malestar", 1440, 900);
 
-        yield return Clic(recorrido.Q(className: "colapsable__cabecera"));
-        Assert.IsTrue(abierta(recorrido) && !abierta(malestar), "Abrir Recorrido debe cerrar Malestar");
+        yield return Clic(observaciones.Q(className: "colapsable__cabecera"));
+        Assert.IsTrue(abierta(observaciones) && !abierta(malestar) && !abierta(recorrido), "Abrir Observaciones debe cerrar las otras dos");
+        yield return Capturar(documento, "consola_observaciones", 1440, 900);
 
         yield return Clic(recorrido.Q(className: "colapsable__cabecera"));
-        Assert.IsTrue(!abierta(recorrido) && !abierta(malestar), "Se pueden cerrar las dos para ver solo al paciente");
+        Assert.IsTrue(abierta(recorrido) && !abierta(malestar) && !abierta(observaciones), "Abrir Recorrido debe cerrar las otras dos");
+
+        yield return Clic(recorrido.Q(className: "colapsable__cabecera"));
+        Assert.IsTrue(!abierta(recorrido) && !abierta(malestar) && !abierta(observaciones), "Se pueden cerrar todas para ver solo al paciente");
         yield return Clic(recorrido.Q(className: "colapsable__cabecera"));
 
         yield return Capturar(documento, "consola_peldanos", 1440, 900);

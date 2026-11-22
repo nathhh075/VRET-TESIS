@@ -40,6 +40,10 @@ namespace VRET
         public SplineContainer Trayectoria => trayectoria;
         public float VelocidadSugerida => velocidadSugerida;
         public bool AlturaPorRecorrido => alturaPorRecorrido;
+        /// <summary>La ruta da la vuelta (la rueda): su distancia vuelve a cero al completar el giro.</summary>
+        public bool Cerrada => trayectoria != null && trayectoria.Spline.Closed;
+        /// <summary>Lo que lleva al paciente (cabina, polea), o null si el paciente camina (edificio).</summary>
+        public Transform Vehiculo => vehiculo;
         public int CantidadParadas => paradas != null ? paradas.Length : 0;
 
         public string NombreParada(int indice) =>

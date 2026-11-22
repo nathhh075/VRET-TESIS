@@ -148,7 +148,7 @@ Tabla completa corregida (pegar en lugar de la actual, con el título "Tabla 3.1
 | Cambio de entorno | Consola a visor | TCP | Al elegir un peldaño de la jerarquía (cada peldaño pertenece a uno de los tres entornos) | Nombre del entorno solicitado |
 | Ping (señal de presencia) | Consola a visor | TCP | A 4 Hz (cada 0,25 s), desde un hilo propio de la consola | Marca de tiempo |
 | Respuesta al ping | Visor a consola | TCP | Después de cada ping | Respuesta que permite medir la latencia de ida y vuelta, que la consola muestra |
-| Estado del visor | Visor a consola | TCP | A 20 Hz (20 veces por segundo) | Entorno, transición en curso, emergencia, posición y rotación de la cabeza, altura, barandas, transparencia, estado del movimiento, distancia recorrida y longitud de la ruta, velocidad de crucero, última parada, parada destino y fotogramas por segundo del visor |
+| Estado del visor | Visor a consola | TCP | A 20 Hz (20 veces por segundo) | Entorno, transición en curso, emergencia, posición y rotación de la cabeza, altura, barandas, transparencia, estado del movimiento, distancia recorrida y longitud de la ruta, velocidad de crucero, última parada, parada destino y fotogramas por segundo del visor (más posición, rotación y visibilidad de cada mano, y altura del piso: Parte 11) |
 
 Cambios respecto de la tabla actual, para que el autor los revise:
 
@@ -572,7 +572,7 @@ Cambios hechos después de las capturas que hoy tiene la tesis. Afectan a la sec
 
 ### Qué cambió
 
-1. **Dos tarjetas apiladas en acordeón.** A la derecha quedan dos tarjetas plegables, una sobre otra: Recorrido y Malestar (SUDS). Solo una está abierta. Abrir una cierra la otra, así nunca se tapan. Las dos pueden cerrarse para dejar libre la vista del paciente. Antes eran dos paneles independientes y el de malestar, al abrirse, quedaba encima del de recorrido.
+1. **Tres tarjetas apiladas en acordeón.** A la derecha quedan tres tarjetas plegables, una sobre otra: Recorrido, Malestar (SUDS) y Observaciones (esta última añadida el 21/11/2026, ver 7.4.2). Solo una está abierta. Abrir una cierra las otras, así nunca se tapan. Todas pueden cerrarse para dejar libre la vista del paciente. Antes eran dos paneles independientes y el de malestar, al abrirse, quedaba encima del de recorrido.
 2. **Pestañas dentro de Recorrido.** La tarjeta muestra una sección a la vez: Peldaños (la jerarquía de exposición), Movimiento (puntos de parada, Avanzar, Pausar, Regresar, velocidad) y Ajuste fino (altura, barandas, transparencia). Antes las tres secciones iban una debajo de otra y había que desplazarse para llegar a la jerarquía. Ahora la jerarquía es lo primero que se ve y ninguna pestaña necesita desplazamiento en una pantalla estándar.
 3. **Menos elementos por control.** Los deslizadores ya no llevan la línea "Rango mín – máx"; conservan el valor y la unidad a la derecha de la etiqueta. Recalibrar pasó de un botón de ancho completo a un botón de texto. Los puntos de parada llevan su número en un círculo, igual que los peldaños. La barra de progreso solo aparece cuando hay recorrido.
 4. **Malestar más directo.** Las once fichas son más grandes, en dos filas. El botón dice el valor que se va a registrar ("Registrar 50") y no se puede pulsar sin haber elegido una ficha. Después de registrar, la tarjeta Malestar se cierra y vuelve a abrirse Recorrido.
@@ -588,7 +588,7 @@ Dice hoy: "La vista del paciente ocupa toda la pantalla y los controles flotan s
 
 Sigue siendo cierto. Reemplazo que añade el acordeón:
 
-> La vista del paciente ocupa toda la pantalla y los controles flotan sobre ella en dos paneles plegables, de los cuales solo uno permanece abierto a la vez, de modo que nunca se superponen y ambos pueden cerrarse para liberar la vista (Figura 3.3).
+> La vista del paciente ocupa toda la pantalla y los controles flotan sobre ella en tres paneles plegables, de los cuales solo uno permanece abierto a la vez, de modo que nunca se superponen y todos pueden cerrarse para liberar la vista (Figura 3.3).
 
 #### 5.2 Páginas 51 y 52, principios 3 y 4
 
@@ -604,7 +604,7 @@ Filas a cambiar:
 |---|---|---|
 | Botón secundario | Sesión de prueba, Pausar, Regresar, Guardar CSV | Contorno verde azulado sobre crema |
 | Botón de texto | Recalibrar, acciones del detalle de conexión | Solo texto verde azulado, para acciones poco frecuentes |
-| Panel plegable | Recorrido, Malestar | Se contrae con el botón − o + para liberar la vista del paciente; al abrir uno se cierra el otro |
+| Panel plegable | Recorrido, Malestar, Observaciones | Se contrae con el botón − o + para liberar la vista del paciente; al abrir uno se cierran los otros |
 | Pestañas | Panel Recorrido: Peldaños, Movimiento, Ajuste fino | Una sección visible a la vez; la activa se distingue por fondo claro y texto verde azulado |
 | Deslizador con valor | Velocidad, Altura, Transparencia del piso | Valor y unidad a la derecha de la etiqueta |
 | Botonera SUDs | Malestar | Once valores de 0 a 100; el registro se confirma con un botón aparte que muestra el valor elegido |
@@ -623,7 +623,7 @@ La última oración ("La botonera de malestar reduce la escala SUDs a once valor
 
 - **Figura 3.3** (vista Sesión sin visor conectado): recapturar. Cambió toda la columna derecha.
 - **Figura 3.4** (menú lateral y estado del visor): recapturar. El menú tiene la opción "Cerrar aplicación".
-- **Figura 3.5** (paneles): recapturar y cambiar el pie a "Panel Recorrido con sus pestañas (Peldaños, Movimiento, Ajuste fino) y panel Malestar". Convienen tres o cuatro recortes: una pestaña cada uno y Malestar abierto.
+- **Figura 3.5** (paneles): recapturar y cambiar el pie a "Panel Recorrido con sus pestañas (Peldaños, Movimiento, Ajuste fino) y paneles Malestar y Observaciones". Convienen cuatro o cinco recortes: una pestaña cada uno, Malestar abierto y Observaciones abierto.
 - Las capturas se pueden generar sin abrir el editor: la prueba `Assets/Pruebas/PruebaPantallaSesion.cs` las guarda en la carpeta que indique la variable de entorno `VRET_CAPTURAS`. Salen sin visor conectado; para una figura con el entorno cargado hay que capturar con el visor en marcha.
 
 ### Qué se puede añadir
@@ -637,7 +637,7 @@ Justificación de diseño que el autor puede usar (relación con ISO 9241-11 y l
 ### Lo que no está verificado de estos cambios
 
 - Solo se revisaron capturas sin visor conectado, en 1440 × 900, 1920 × 1080, 1024 × 768, 900 × 900 y 2560 × 1080. No se vio la pestaña Movimiento con puntos de parada reales ni los deslizadores activos.
-- El acordeón y las pestañas tienen prueba automática. El regreso a Recorrido después de registrar un SUDS no la tiene.
+- El acordeón de tres tarjetas y las pestañas tienen prueba automática. El regreso a Recorrido después de registrar un SUDS no la tiene.
 - No se probó con terapeutas. Las afirmaciones sobre carga visual son de diseño, no resultados; el SUS de RNF-08 sigue pendiente.
 - Costo de uso a evaluar: registrar un SUDS cierra el panel Recorrido. Vuelve solo al registrar, pero si el terapeuta abre Malestar y no registra, debe reabrir Recorrido a mano.
 
@@ -671,6 +671,452 @@ Para el párrafo "la iluminación se hornea porque..." (p. 34, P2-14), añadir l
 
 ---
 
+## Parte 7. Cambios por la entrevista al psicólogo (parte A)
+
+Un psicólogo con enfoque TCC probó el prototipo y dejó observaciones en una entrevista (19/11/2026, parte A, valoración de elementos). El equipo implementó los puntos 2, 3, 8, 9 y 10. No se implementaron el punto 1 (el entorno del edificio no se modificó) ni el punto 7 (autonomía del paciente).
+
+Los números de requisito (RF, RNF, RCI, C) son los de las Partes 1 a 3. Antes de aplicar un texto, comparar con el PDF.
+
+### 7.1 Punto 2, rueda: modelos
+
+Dijo el psicólogo: "Mejorar los modelos".
+
+Qué se hizo:
+
+- 96 bombillas en la cara exterior de los dos aros (material Bombilla, sin iluminación, color cálido).
+- Asientos de madera con respaldo y patas en cada cabina.
+- Texturas repetibles nuevas: AceroBlanco (estructura), AceroAmarillo (aros), Hormigon (bases y andén) y Madera (andén y asientos).
+- El rotor pasa de 6.652 a 8.572 triángulos y cada cabina de 632 a 704.
+
+Qué tocar en la tesis:
+
+- P2-07: el desglose de la rueda cambia. Rotor 8.572, soporte 1.516, 16 cabinas de 704. El total pasa de aproximadamente 18.000 a 21.400 triángulos (8.572 + 1.516 + 16 × 704). Es un cálculo del modelo, no una medición del Profiler.
+- P2-25 y el paso 3 de P2-12: la rueda ya no usa solo colores planos. Reemplazo de P2-25:
+
+> Los materiales son de URP. El edificio usa colores planos. La zona de calma, la rueda de la fortuna y la tirolesa usan texturas repetibles de 512 px generadas con ruido periódico: pasto, follaje, corteza, piedra y madera en la zona de calma; acero blanco, acero amarillo, hormigón y madera en la rueda; y piedra, pasto, madera, acero blanco y hormigón en la tirolesa.
+
+- Tabla 3.15, fila E2: añadir bombillas en los aros y asientos en las cabinas como parte del estímulo propio.
+- Las tres texturas nuevas (AceroBlanco, AceroAmarillo y Hormigon) también son repetibles de 512 px y se generan con ruido periódico, igual que las cinco anteriores; en P2-25 y P2-12 pasan de cinco a ocho texturas, y ya no se usan solo en la zona de descanso.
+
+### 7.2 Punto 3, tirolesa: modelos, polea y sonido
+
+Dijo el psicólogo: "Mejorar los modelos. Movimientos realistas con la polea y sonido de viento, las tablas y la polea".
+
+Qué se hizo:
+
+- La polea se separó en tres piezas: Polea (cuerpo), PoleaRueda (se usa dos veces, con su pivote en el eje) y PoleaArnes (pivote en el gancho). El arnés tiene cinturón y dos perneras.
+- Texturas: roca con Piedra (6 m por repetición), cima del acantilado con Pasto, plataforma y barandas con Madera, pórtico y piezas metálicas con AceroBlanco, bases con Hormigon.
+- Componente PoleaTirolesa: las ruedas giran según el avance; el arnés se balancea como un péndulo amortiguado al acelerar o frenar (máximo 8°). La cámara del paciente no se balancea, solo el arnés que ve.
+- Sonidos: la polea suena al rodar por el cable (bucle con volumen y tono según la velocidad); las tablas crujen al caminar por la plataforma (tres crujidos distintos, uno cada 0,6 m); el viento es el bucle ambiental que ya existía.
+- Funciona igual en la réplica de la consola, que no tiene oyente de audio y por eso no suena.
+
+Qué tocar en la tesis:
+
+- P2-23 y el apartado "Pipeline de audio": la regla "sacar el mecanismo de la rueda o la polea sobre el cable" ya no aplica. La polea y las tablas suenan. Reemplazo del apartado de la P2-23, que sustituye al texto anterior:
+
+> Pipeline de audio. El prototipo incluye cuatro bucles ambientales sintéticos, uno por entorno, de 24 s de duración, en mono a 32 kHz y sin espacialización. Solo suenan en el visor y se atenúan durante los cambios de entorno. La zona de calma reproduce brisa y trinos de pájaros; el edificio, un rumor lejano de ciudad y viento leve; la rueda de la fortuna, viento moderado; y el acantilado, viento fuerte y racheado. En el acantilado, además, el visor reproduce los sonidos de la polea al rodar por el cable, con volumen y tono que dependen de la velocidad, y el crujido de las tablas de la plataforma al caminar, uno cada 0,6 m. Tras completar el recorrido o por decisión del terapeuta se reproduce un sonido breve de felicitación (ver sección 7.5 de estas notas). Por la restricción narrativa de la sección 1.6 no se emplean música ni voces. Todos los sonidos se generaron de forma sintética y no se obtuvieron de bibliotecas externas. Su validación auditiva y el ajuste de niveles con la asesora clínica están pendientes. El paquete Meta XR Audio SDK 85.0.0 permanece instalado para una eventual espacialización de fuentes puntuales, que queda como trabajo futuro.
+
+- C09 y RCI-09: siguen como "audio ambiental" (P2-09). Añadir que hay efectos ligados a la acción del paciente (polea y tablas) y al refuerzo.
+- Tabla 3.15, fila E3: añadir polea de tres piezas con ruedas que giran y arnés con balanceo máximo de 8°.
+- P2-26 y P2-07: la polea con arnés ya no es una pieza única. Los triángulos de la tirolesa pasan de aproximadamente 11.500 a 12.400 (dos acantilados de 4.560, dos plataformas de 324, dos pórticos de 228, cable de 576 y polea con dos ruedas y arnés de 1.592). Es un cálculo del modelo, no una medición del Profiler.
+- Decisión 6 de la Parte 4 (modelos por script): sigue igual.
+
+### 7.3 Punto 8, SUDs: escala y rango
+
+Dijo el psicólogo: "Entre 40 a 60. Investigar la escala, mejorar los rangos para que no sea tan subjetivo entre psicólogos".
+
+El equipo lo interpretó como dos cosas: anclas descriptivas por valor y 40 a 60 como rango promedio esperado.
+
+Qué se hizo:
+
+- Clase EscalaSuds con once anclas descriptivas: 0 Calma total, sin ansiedad; 10 Alerta mínima, apenas perceptible; 20 Ansiedad leve, no interfiere; 30 Ansiedad leve a moderada, se nota pero se tolera; 40 Ansiedad moderada, incomodidad clara; 50 Ansiedad moderada, malestar evidente pero manejable; 60 Ansiedad moderada a alta, cuesta concentrarse; 70 Ansiedad alta, deseo de escapar; 80 Ansiedad muy alta, dificultad para pensar con claridad; 90 Ansiedad extrema, cerca del límite; 100 La peor ansiedad imaginable.
+- Las fichas 40, 50 y 60 estuvieron marcadas como rango promedio, con una leyenda. El 21/11/2026, por decisión del autor, se quitaron las marcas y la leyenda: la escala queda solo con las descripciones por valor, sin destacar ningún tramo.
+- Debajo de las fichas se muestra el ancla del valor elegido o del valor que tiene el puntero encima. Sin valor elegido dice "Elija el valor que mejor describe lo que reporta el paciente."
+- El evento SUDS del registro incluye el ancla y la altura real del paciente en el detalle ("SUDS 50 · Ansiedad moderada, malestar evidente pero manejable (Edificio, 12 m, peldaño 2)"). La altura se añadió el 21/11/2026 (ver Parte 9).
+- Las anclas son una propuesta del equipo para unificar criterios. No se validaron con la asesora clínica.
+
+Qué tocar en la tesis:
+
+- Tabla 3.14, fila "Botonera SUDs" (Parte 5, 5.3). Reemplazo de la fila:
+
+| Componente | Dónde aparece | Regla de diseño |
+|---|---|---|
+| Botonera SUDs | Malestar | Once valores de 0 a 100 con una descripción por valor, que se muestra bajo las fichas; el registro se confirma con un botón aparte que muestra el valor elegido |
+
+- RF-10 (registro de SUDs): añadir que el registro guarda la descripción del valor y la altura. Reemplazo de P2-16 para RF-10: "con marca de tiempo, entorno, altura del paciente, peldaño de la jerarquía y descripción del valor elegido".
+- Parte 5, 5.4: la última oración sobre la botonera sigue siendo correcta. Añadir:
+
+> La botonera incorpora una descripción por valor, para reducir la variabilidad entre profesionales al asignar un puntaje.
+
+- Marco teórico: si la tesis explica la escala SUDs, citar la fuente de la escala. Las descripciones son de elaboración propia. Redactar así, y dejar la validación como decisión del autor:
+
+> Las descripciones asociadas a cada valor de la escala son una propuesta del equipo de desarrollo y no provienen de un instrumento validado; su revisión con la asesora clínica está pendiente.
+
+- El rango 40 a 60 lo mencionó el psicólogo como valor promedio. El prototipo ya no lo marca y no es un criterio de la tesis. Si se cita la entrevista, decir que se consideró y se descartó por decisión del autor; no usarlo como umbral de aceptación ni de seguridad.
+
+### 7.4 Punto 9, vista de hacia dónde mira el paciente
+
+Dijo el psicólogo: "Arreglar el mareito cuando se modifican las alturas" y "Campo de observación cualitativa después de finalizar cada sesión".
+
+El equipo aclaró con el psicólogo que "el mareito" se refiere al movimiento errático de los objetos en la pantalla de la consola, no en el visor, al cambiar la altura o al moverse.
+
+#### 7.4.1 Vista réplica sin saltos
+
+Qué se hizo:
+
+- El visor envía en cada estado su reloj (campo `tiempo`, `Time.realtimeSinceStartup`).
+- La consola guarda las muestras y, en `LateUpdate`, dibuja el estado con un retraso fijo de 0,1 s (dos períodos de telemetría), interpolando entre las dos muestras que lo rodean: posición y rotación de la cabeza, altura y distancia sobre la ruta.
+- En la rueda, que es una ruta cerrada, la distancia se interpola por el lado corto de la vuelta.
+- La cabeza, la altura y el vehículo avanzan juntos y sin saltos, aunque los mensajes lleguen en ráfagas.
+- Antes, la cámara se suavizaba por su cuenta mientras el entorno saltaba cada 50 ms. Por eso los objetos parecían moverse de forma errática.
+- `CamaraReplica` ya no suaviza: coloca la cámara en la pose interpolada.
+- Si el visor se reinicia, cambia el entorno o se pierde la conexión, el interpolador se vacía.
+- En el visor no cambia nada.
+
+Qué tocar en la tesis:
+
+- RNF-03 y RF-11 (vista replicada): la vista del terapeuta va 0,1 s detrás del estado del visor. Esto interactúa con el criterio de latencia orden-efecto de menos de 100 ms (C05 y la fila "Modificar la intensidad sin demoras perceptibles" de la Tabla 3.11): el retraso fijo de 0,1 s ya consume ese margen en la imagen de la consola. El autor debe decidir si el criterio se refiere a la aplicación de la orden en el visor (no cambia) o a lo que ve el terapeuta (cambia). Reemplazo sugerido para la sección 3.3.1, párrafo "La vista replicada...", al final:
+
+> La consola no dibuja cada estado al recibirlo. Guarda las muestras y presenta la escena con un retraso fijo de 0,1 s, equivalente a dos períodos de telemetría, interpolando la posición y la rotación de la cabeza, la altura y la distancia sobre la ruta entre las dos muestras que rodean ese instante. Con ello la cabeza, la altura y el vehículo avanzan de forma continua aunque los mensajes lleguen en ráfagas, y se evita el movimiento errático de los objetos en la pantalla del terapeuta. En una ruta cerrada, como la de la rueda de la fortuna, la distancia se interpola por el lado corto de la vuelta. El retraso afecta solo a la imagen de la consola; no modifica lo que ve el paciente en el visor.
+
+- Parte 1, 1.9: el visor envía además su reloj en cada estado. Añadir "reloj del visor" a la lista de valores del estado.
+- Parte 1, 1.11, Tabla 3.12, fila "Estado del visor": añadir "reloj del visor". Reemplazo del contenido de la fila:
+
+> Entorno, transición en curso, emergencia, posición y rotación de la cabeza, altura, barandas, transparencia, estado del movimiento, distancia recorrida y longitud de la ruta, velocidad de crucero, última parada, parada destino, fotogramas por segundo del visor, reloj del visor, contador de felicitaciones e indicador de si la última fue automática
+
+- Parte 1, 1.10: la frase "no se requiere un mensaje de confirmación aparte ni un número de secuencia" sigue siendo cierta. El reloj del visor no es un número de secuencia: sirve para interpolar.
+- Riesgo R3 de la Tabla 3.5 y el instrumento de latencia: la latencia que muestra la consola (ping) no incluye el retraso de interpolación. Aclararlo si se cita la cifra.
+- Es un cambio de la consola, no del visor. No afecta los 72 Hz del visor.
+
+#### 7.4.2 Observaciones cualitativas durante la sesión
+
+El psicólogo pidió un campo de observación al finalizar cada sesión. Primero se hizo así (una tarjeta en la vista Registro, al cierre). El 21/11/2026, por decisión del autor, se cambió: las observaciones se escriben mientras la sesión transcurre, cada una con su tiempo.
+
+Qué se hizo:
+
+- En la pantalla Sesión hay una tercera tarjeta plegable, "Observaciones", debajo de Malestar. Forma parte del acordeón: abrirla cierra Recorrido y Malestar.
+- La tarjeta tiene un campo de texto de varias líneas y el botón "Anotar". Cada nota se guarda en el registro como un evento de tipo "Observación" con el tiempo transcurrido de la sesión, y el campo se vacía.
+- Debajo del botón se listan las observaciones de la sesión, la más reciente arriba, con su tiempo. Sin sesión en curso el campo y el botón están inactivos y la tarjeta dice "Inicie una sesión para anotar observaciones."
+- Las observaciones aparecen también en la tabla de la vista Registro, junto con los demás eventos, y van al CSV en orden de tiempo.
+- En el CSV, los punto y coma y los saltos de línea del texto se reemplazan, para que cada observación ocupe una sola fila (hay prueba automática).
+- La tecla Espacio no dispara la pausa de emergencia mientras se escribe en el campo.
+- Se quitó la tarjeta "Observación cualitativa" de la vista Registro y la propiedad `Observacion` de `RegistroSesion`.
+
+Qué tocar en la tesis:
+
+- RF-13 (registro de la sesión): añadir las observaciones cualitativas. Reemplazo:
+
+> Durante la sesión, el terapeuta puede registrar observaciones cualitativas en texto libre; cada una se almacena en el archivo de registro de la sesión con su marca de tiempo, junto con los demás eventos.
+
+- Tabla 3.14: la fila "Panel plegable" ya incluye Observaciones (Parte 5, 5.3). Si se quiere una fila propia:
+
+| Componente | Dónde aparece | Regla de diseño |
+|---|---|---|
+| Campo de observación | Panel Observaciones | Texto libre de varias líneas; cada nota se confirma con el botón Anotar y se lista con su tiempo, la más reciente arriba |
+
+- Parte 3, punto 4 (formato del CSV): añadir los tipos de evento Refuerzo y Observación. Lista nueva de tipos: Sesión, Entorno, Ajuste, Recorrido, SUDS, Emergencia, Conexión, Refuerzo, Observación.
+- RNF-09 y RF-18 (datos del paciente, sin nombre ni documento): la observación es texto libre que escribe el terapeuta. Puede contener datos identificables. Decisión del autor: indicar en el manual que no se escriban nombres ni documentos, y mencionarlo en la sección de protección de datos y en la Ley 1581.
+- Anexo B (modelos de datos): añadir la fila de observación al diccionario del CSV.
+
+### 7.5 Punto 10, ausencia de elementos de juego: felicitación
+
+Dijo el psicólogo: "Las recompensas actúan como reforzadores. Recompensa visual (Felicitaciones) y con efectos de sonido después de lograr el objetivo".
+
+Qué se hizo:
+
+- Comando nuevo `felicitar`. Clase `FelicitacionVisor`: un Canvas en espacio de mundo, hijo de la cámara del paciente, a 1,2 m al frente, con el texto "¡Felicitaciones!" y debajo "Lo lograste", sobre fondo oscuro. Aparece en 0,3 s, se ve 2,2 s y desaparece en 0,6 s, con un sonido breve (Felicitaciones.wav).
+- Se dispara de dos formas: (a) el terapeuta pulsa "Felicitar al paciente" en la pestaña Movimiento del panel Recorrido, habilitado solo con el visor conectado; (b) automáticamente, una vez por entorno cargado, cuando el paciente llega a la última parada del recorrido. No se dispara en la zona de calma, ni durante una transición, ni durante una pausa de emergencia.
+- `EstadoVisor` tiene dos campos nuevos: `felicitaciones` (contador) y `felicitacionAutomatica`.
+- La consola anota cada felicitación en el registro con el tipo "Refuerzo": "Felicitación al paciente" o "Felicitación automática al llegar a <parada>".
+
+Conflicto con la tesis (decisión del autor):
+
+- C10 está como Won't.
+- RCI-07 dice: "Ausencia de historia, personajes, diálogo, objetivos lúdicos, recompensas, puntaje y condiciones de fracaso".
+- La sección 1.6, restricción narrativa, dice que los entornos "no presentan mecánicas de recompensa".
+- La felicitación contradice la letra de las tres frases. El autor debe elegir: (a) redactar la felicitación como refuerzo positivo verbal y sonoro, controlado por el terapeuta y distinto de una mecánica de juego; o (b) retirar la función del software. La opción (a) mantiene la idea central de la restricción (sin juego, sin puntos, sin niveles ni fracaso) y se apoya en lo que pidió el psicólogo.
+- Un matiz que hay que declarar: el disparo automático no depende del terapeuta. El texto de la tesis no debe decir que el refuerzo siempre es "controlado por el terapeuta" si se conserva el disparo automático. Decisión del autor: conservarlo y describirlo como una ayuda que el terapeuta puede ignorar, o quitarlo y dejar solo el manual.
+
+Textos de reemplazo (opción a):
+
+C10, característica. Renombrar el elemento de "Elementos de juego" (o su nombre actual) a "Elementos de juego (no incluidos) y refuerzo positivo". Texto de la fila:
+
+> C10. Elementos de juego: no se incluyen historia, personajes, diálogo, puntaje, niveles ni condiciones de fracaso. Se incluye un refuerzo positivo verbal y sonoro, de carácter puntual, que el terapeuta puede activar y que se presenta de forma automática al alcanzar la última parada del recorrido.
+
+La prioridad Won't pasa a aplicar a las mecánicas de juego. El refuerzo positivo no estaba previsto como característica. El autor decide si le da un identificador propio (por ejemplo, C19, prioridad Could) o lo incluye dentro de C10.
+
+RCI-07:
+
+> RCI-07. Los entornos no incluyen historia, personajes, diálogo, objetivos lúdicos, puntaje ni condiciones de fracaso. Como refuerzo positivo de la exposición, el visor puede mostrar un mensaje de felicitación y reproducir un sonido breve al alcanzar el objetivo del recorrido. Este refuerzo no otorga puntos ni niveles, no condiciona el avance del paciente y no constituye una mecánica de juego.
+
+Sección 1.6, restricción narrativa. Reemplazar "no presentan mecánicas de recompensa" por:
+
+> no presentan mecánicas de juego, como puntaje, niveles, objetivos lúdicos o condiciones de fracaso. Como único refuerzo, el sistema muestra un mensaje de felicitación con un sonido breve cuando el paciente llega a la última parada del recorrido o cuando el terapeuta lo decide. Este refuerzo positivo tiene una función terapéutica, no lúdica, y no modifica la dificultad ni el avance de la exposición.
+
+Sección 3.3.2, "Lenguaje visual" (añadir al final) y apartado de audio:
+
+> La felicitación se muestra como un panel de texto sobre fondo oscuro, a 1,2 m frente a los ojos del paciente: "¡Felicitaciones!" y debajo "Lo lograste". Aparece en 0,3 s, permanece 2,2 s y desaparece en 0,6 s. Va acompañada de un sonido breve.
+
+Tabla 3.12 (mensajes), fila nueva:
+
+| Mensaje | Dirección | Canal | Momentos de envío | Contenido |
+|---|---|---|---|---|
+| Felicitar | Consola a visor | TCP | Al pulsar "Felicitar al paciente" | Orden de felicitación |
+
+Y en la fila "Estado del visor": ver 7.4.1 (contador de felicitaciones e indicador de felicitación automática).
+
+Tabla 3.14, fila nueva:
+
+| Componente | Dónde aparece | Regla de diseño |
+|---|---|---|
+| Botón de felicitación | Panel Recorrido, pestaña Movimiento | Disponible solo con el visor conectado; muestra al paciente el mensaje de felicitación y registra el evento |
+
+Registro (Parte 3, punto 4): el tipo de evento "Refuerzo" anota cada felicitación, con el detalle "Felicitación al paciente" o "Felicitación automática al llegar a <parada>".
+
+Marco teórico: el psicólogo habló de "reforzadores". Si la tesis afirma el uso del refuerzo en la exposición, citar una fuente de TCC. La lista de hechos no trae ninguna. Sin fuente, redactar el refuerzo solo como una decisión de diseño.
+
+Glosario: añadir "refuerzo positivo".
+
+Rediseño posterior del mensaje (21/11): el aspecto y el sonido de la felicitación cambiaron. Ver la Parte 10. Las decisiones sobre C10, RCI-07 y la sección 1.6 siguen pendientes.
+
+### 7.6 Puntos no implementados
+
+- Punto 1 (edificio): el entorno del edificio no se modificó. P2-07, P2-24 y P2-26 siguen diciendo que E1 es geometría provisional.
+- Punto 7 (autonomía del paciente): no se implementó. Sigue vigente la restricción de que el paciente solo observa y el operador controla todo. La interacción del paciente no se contempla en la tesis. Ver 7.7: el punto 7 es prioridad de rediseño.
+
+### 7.7 Cómo reportar la entrevista
+
+El anexo de la propia entrevista dice que, con menos de 3 expertos, no se reporta el I-CVI sino el porcentaje de acuerdo, como valoración preliminar. Es una entrevista con un solo psicólogo. Reportar así:
+
+- Mencionar un experto. Dar el porcentaje de acuerdo por elemento como valoración preliminar. No calcular ni citar I-CVI.
+- No presentar la entrevista como validación de contenido. Es una valoración preliminar de un profesional.
+- Los elementos con adecuación de 2 o menos son prioridad de rediseño. Aquí son el punto 7 (recorridos predefinidos) y el punto 8 (SUDs), ambos con adecuación 2.
+- El punto 8 se atendió con anclas descriptivas (el rango 40 a 60 se marcó y luego se quitó por decisión del autor), pero no se repitió la valoración tras el cambio. Su adecuación sigue siendo 2 hasta que se vuelva a medir.
+- El punto 7 no se implementó. Declarar que sigue como prioridad de rediseño pendiente.
+- Los puntos de la parte A que se implementaron (2, 3, 9 y 10) reflejan observaciones de un solo profesional. No generalizar.
+
+Texto de reemplazo (resultados de la valoración, sección 4.2):
+
+> Se realizó una entrevista de valoración preliminar con un psicólogo con enfoque cognitivo-conductual (19/11/2026). Dado que participó un único experto, no se calculó el índice de validez de contenido por ítem (I-CVI) y se reporta el porcentaje de acuerdo como valoración preliminar. Los elementos con adecuación menor o igual a 2 se consideraron prioridad de rediseño: los recorridos predefinidos y la escala de malestar (SUDs). Con base en las observaciones, se mejoraron los modelos de la rueda de la fortuna y la tirolesa, se añadieron movimientos y sonidos de la polea, se incorporaron descripciones por valor a la escala SUDs, se corrigió el movimiento errático de la vista replicada de la consola, se añadió un campo para registrar observaciones cualitativas con marca de tiempo durante la sesión y se incorporó un refuerzo positivo visual y sonoro. No se repitió la entrevista después de los cambios.
+
+### 7.8 Cambios de software que acompañan, para la sección de herramientas y pruebas
+
+- Constructor: `HornearIluminacion` acepta una lista de entornos (el menú sigue horneando los cuatro). Las escenas RuedaFortuna y Acantilado se regeneraron y se hornearon de nuevo. Edificio y ZonaCalma no se tocaron. Los materiales nuevos (Acero, Bombilla) se crearon aparte para no cambiar los que comparte el edificio.
+- Parte 6 (iluminación horneada): los conteos de objetos con mapa de luz de la rueda (55 de 104) y del acantilado (32 de 44), y el tamaño de los datos de luz (unos 34 MB, 11 mapas EXR) corresponden al horneado anterior. Volver a contarlos.
+- Pruebas: 13 en total, todas pasan en el editor. La Parte 3, punto 6, dice "ocho pruebas de datos" y una prueba de extremo a extremo; actualizar con: nueva `PruebaInterpolador` (3 pruebas: mensajes en ráfagas sin saltos, ruta cerrada por el lado corto, reinicio del visor) y `PruebaSesionVisor`, que ahora comprueba además la felicitación pedida por el terapeuta y la automática al llegar a la última parada del edificio.
+
+### 7.9 Lo que no está verificado de estos cambios
+
+- No se probó en el Meta Quest 2: ni los modelos nuevos (triángulos y draw calls), ni la felicitación, ni el balanceo del arnés.
+- Los sonidos (polea, tablas y felicitación) son sintéticos y no se han escuchado.
+- Las anclas de la escala SUDs no se validaron con la asesora clínica.
+- No se repitió la entrevista tras los cambios. No se sabe si el psicólogo considera resuelto el movimiento errático, los modelos o los rangos.
+- La vista sin saltos se probó con pruebas automáticas en el editor, no con el visor real por Wi-Fi.
+- El retraso de 0,1 s de la vista replicada no se midió contra el criterio de latencia de la tesis.
+
+---
+
+## Parte 8. Estado del documento Word y de las figuras
+
+Al 21/11/2026.
+
+### Archivos
+
+- Base usada: `Documentos\VRET_-_Tesis_actualizado.docx` (exportado de Google Docs). Tiene el mismo texto que `Descargas\VRET - Tesis-1.pdf`, más la portada.
+- Versión corregida: `Descargas\VRET - Tesis (corregida).docx`.
+- La misma, con los cambios resaltados en amarillo: `Descargas\VRET - Tesis (corregida, cambios resaltados) v2.docx`. La versión sin "v2" quedó obsoleta: no tiene los números de las referencias.
+- Figuras nuevas: `Descargas\Figuras tesis VRET\Figura 3.2.png` a `Figura 3.5.png`. No están insertadas en el Word.
+
+### Qué se aplicó al Word
+
+Por pedido del autor, solo se corrigió lo que contradecía al proyecto, con el menor número de palabras y en la redacción original. No se cambiaron imágenes.
+
+- Comunicación: la pose viaja por TCP dentro del estado del visor y UDP queda para el anuncio del visor (2.1.9, párrafo "Comunicación entre consola y visor" y Tabla 3.12: anuncio una vez por segundo, sin marcas de tiempo en las órdenes, confirmación de estado 20 veces por segundo, señal de presencia cada 0,25 s, pose por TCP sin número de secuencia).
+- Pausa de emergencia: se ejecuta al recibirla; ya no dice "con prioridad sobre cualquier otra orden". La consola adopta el estado del visor sin la condición "antes de aceptar nuevas órdenes".
+- Exportación solo en FBX (1.4, paso 4 del pipeline y párrafo tras la Tabla 3.9); sin niveles de detalle (LOD) en el paso 2.
+- "Activos preexistentes" pasa a "geometría simple" (1.6, RCI-08, pipeline de arte y encabezado de la Tabla 3.15).
+- E2 "en un parque" (sin "de diversiones"); Tabla 3.15, E2: "Parque y terreno" y barandas de la cabina como parámetro.
+- C09 y RCI-09: "Audio ambiental". Apartado de audio: bucles por entorno sin espacializar, sonidos generados de forma sintética.
+- C14: "velocidad de crucero" en lugar de "velocidad por tramo".
+- RF-10: "escenario y peldaño". RF-15: regresar "al inicio" de la trayectoria.
+- Lenguaje visual: "El modelo low poly del edificio es provisional".
+- Referencia [63]: OpenXR Plugin versión 1.16 (texto y enlace).
+- Referencias numeradas de [1] a [65]. El orden de la lista coincide con las citas del texto.
+
+### Qué no se aplicó
+
+- Los textos de reemplazo más amplios de las Partes 1 a 7 de estas notas, que quedan como propuesta.
+- Ningún cambio de las Partes 5, 6 y 7: la interfaz nueva, la iluminación mixta y los cambios por la entrevista no están en el Word.
+- Las figuras. En el Word siguen las anteriores, con incoherencias que quedan a decisión del autor:
+  - La Figura 3.2 muestra la pose por UDP y "glTF o FBX", mientras el texto de 3.3.1 ya dice TCP. Su pie también describe la figura antigua.
+  - La Figura 3.5 muestra "Montaña rusa" en los peldaños 5 y 6.
+  - Las Figuras 3.3, 3.4 y 3.5 muestran la interfaz anterior, sin pestañas ni "Cerrar aplicación".
+- RNF-04 sigue con "sesión completa de X min".
+- La sección 4.5, "Declaración de uso responsable de IA", sigue vacía.
+
+### Figuras generadas y su vigencia
+
+- Figura 3.2: diagrama redibujado con dos flechas TCP (órdenes y ping a 4 Hz; estado y pose a 20 Hz) y la flecha discontinua del anuncio UDP. Sigue vigente.
+- Figura 3.4: menú con "Cerrar aplicación" y detalle del estado del visor. Sigue vigente.
+- Figuras 3.3 y 3.5: son anteriores a los cambios de la entrevista. No muestran la descripción del valor SUDs, el botón "Felicitar al paciente" ni el panel Observaciones. Si se usan, hay que recapturarlas.
+- Al insertarlas, cambiar también el pie de la Figura 3.2, el título de la Figura 3.5 (y su entrada en la lista de figuras), el párrafo previo a la Figura 3.5 y la fila "Panel plegable" de la Tabla 3.14 (ver Parte 5).
+
+---
+
+## Parte 9. Revisión de código del 16/11: hallazgos atendidos
+
+Al 21/11/2026. Seis hallazgos quedaban abiertos. Cinco se arreglaron y uno se revisó y se dejó como está.
+
+1. **Lista de pacientes bloqueada.** Si `pacientes.json` estaba abierto en otro programa al iniciar la consola, la lista quedaba vacía y el siguiente guardado (paciente nuevo o fin de sesión) lo sobrescribía. Antes se intentaba una copia `.ilegible`, pero con el archivo bloqueado la copia también fallaba. Ahora, si no hubo copia, la consola no escribe el archivo: vuelve a leerlo antes de guardar y suma los pacientes creados mientras tanto. Si sigue bloqueado, no guarda y deja un error en el registro de Unity. Prueba automática: `Si_pacientes_json_estaba_bloqueado_no_se_pierde_su_contenido`.
+2. **Aviso de CSV no escrito.** Prueba nueva que abre el CSV de la sesión en modo exclusivo y comprueba que guardar falla con `IOException`, la excepción que la consola atrapa para avisar "No se pudo guardar el registro" y dejar reintentar. Al liberar el archivo se guarda bien.
+3. **Altura en la tirolesa.** La consola mostraba y anotaba la altura de la cumbre (40 m) durante todo el cruce, aunque el paciente baja con el cable. Ahora calcula la altura de los pies del paciente con la ruta del entorno que ya tiene cargada (`ConsolaOperador.AlturaPaciente`). En la tirolesa baja de 40 a 37,3 m. En el edificio, la rueda y la zona de calma da lo mismo que antes (se comprobó en las cuatro escenas). Se usa en la pastilla de la vista del paciente y, nuevo, en el detalle del evento SUDS. El protocolo no cambia: la réplica sigue usando la altura del entorno.
+4. **Medidas del cable entre Blender y C#.** Al construir el acantilado, `ConstructorVRET` compara el alto, el bajo y el largo del cable de `Tirolesa.fbx` con `AlturaCable` (tolerancia de 5 cm). Si no coinciden, deja un error que dice qué revisar. Con los modelos actuales coincide.
+5. **Pieza que falta en un FBX.** `ConstructorVRET.Pieza` ahora dice qué archivo o qué pieza falta y que hay que regenerar los modelos con `generar_modelos.py`, en lugar de un error de referencia nula.
+6. **Ruta de prueba en `SampleScene`.** Se revisó y se dejó. `SampleScene` no está en ningún build; solo sirve de plantilla para "Crear escena del visor", que quita `_PruebaRecorrido` al copiarla.
+
+Qué tocar en la tesis:
+
+- RF-10: ver 7.3 (el registro de SUDs incluye la altura del paciente).
+- Parte 3, punto 4 (formato del CSV): en el detalle del evento SUDS figura la altura real del paciente en ese momento, útil para relacionar malestar y altura.
+- Sección de pruebas (Capítulo 4, si describe las pruebas automáticas): hay 16 pruebas PlayMode (antes 13). Las nuevas cubren la lista de pacientes bloqueada, el CSV bloqueado y las observaciones con saltos de línea.
+- No hace falta más texto: los puntos 4 a 6 son internos del pipeline.
+
+Verificado el 21/11: las 16 pruebas PlayMode pasan; la altura real se midió en las cuatro escenas y la comprobación del cable pasa con el FBX actual. Las capturas (1440 × 900, sin visor) muestran la tarjeta Observaciones abierta y Malestar sin marcas. Sin verificar: la tarjeta con una sesión y varias notas reales en pantalla.
+
+## Parte 10. Entornos ampliados, sonidos y felicitación
+
+Al 21/11/2026, a pedido del autor. Todo está sin commit.
+
+### Qué cambió
+
+Rueda de la fortuna (escena regenerada y horneada):
+
+- Feria alrededor, en `Feria.fbx`: carrusel, sillas voladoras, torre de caída, tazas giratorias, 6 a 8 puestos con toldos a rayas, bancas, papeleras, taquilla, cercas y banderines. Todo fijo y horneado. El sendero queda libre.
+- 8 faroles a los lados del sendero, cada uno con una luz puntual cálida horneada (alcance 8 m, intensidad 2,5). No cuestan nada en el visor: la luz queda en el mapa.
+- Nubes fijas (`Cielo.fbx`), sin hornear.
+- Un plano de pasto de 3 km, sin hornear, bajo el suelo, para que desde la cima no se vea el borde.
+- Se quitaron los árboles provisionales que caían encima de un juego (las esferas se reemplazan por árboles reales en la Parte 11).
+- Sonido nuevo: componente `SonidoRueda` en el rotor, con los bucles `RuedaMotor` y `RuedaCrujido` (rehechos el 21/11, ver Parte 11). Suben con la rapidez del aro (plenos a 1,2 m/s) y callan con la rueda quieta. Solo suena donde hay oyente de audio (el visor), no en la consola.
+
+Acantilado y tirolesa (escena regenerada y horneada):
+
+- `Paisaje.fbx` reemplaza las esferas que hacían de árboles y montañas.
+- Valle: 60 a 90 árboles de dos estilos y arbustos fuera de la franja del río; rocas, puente de madera sobre el río, cabaña con porche, mesa de picnic, postes de cerca y flores.
+- Anillo de montañas facetadas con la textura nueva RocaEstratos, fijas y sin hornear (lejanas y enormes).
+- Cada cumbre (el detalle se coloca en las dos y gira media vuelta en la de llegada): árboles pequeños, arbustos, rocas, banca, letrero, dos faroles con vidrio luminoso y una caseta del operador. Los faroles usan un material sin iluminación y no tienen luz real, para no gastar en el visor. Viaja con la cumbre, con luz en tiempo real.
+- Las paredes de los acantilados usan RocaEstratos (estratos horizontales y grietas) en lugar de Piedra.
+- Nubes (`Cielo.fbx`).
+- Sonido de las tablas rehecho: antes sonaba como teclas de piano. Ahora es un golpe sordo de ruido filtrado (55 a 250 Hz, unos 55 ms), un clic corto y crujidos breves de ruido de banda ancha, sin tono. Pico espectral (máximo del espectro suavizado entre 150 Hz y 8 kHz sobre su mediana): antes 546 a 681, ahora 42 a 78. El script de efectos comprueba que quede bajo 150.
+
+Edificio (la escena no se regeneró; la ciudad de Nathalia queda intacta):
+
+- Habitación inicial amueblada (`Mobiliario.fbx`, 2.278 triángulos) dentro del grupo `Planta`, que sube con la altura: sofá, mesa de centro, alfombra, sillón, librero con libros, mueble con televisor, mesa de comedor con dos sillas, lámpara de pie, planta en maceta, tres cuadros y lámpara de techo. El pasillo del paciente (|x| < 1,1 m) y su punto de inicio quedan libres.
+- "Luz del techo" en tiempo real, sin sombras, alcance 7 m. Los muebles se mueven con la planta y no se pueden hornear.
+- Menú VRET → 6. Amueblar la habitación del edificio: agrega o reemplaza el mobiliario y la luz sin regenerar la escena. Si se regenera el edificio desde cero, el constructor también lo amuebla.
+- Antes la indicación era no tocar el edificio (Parte 7.6, punto 1). El autor lo pidió el 21/11. La ciudad sigue siendo trabajo de Nathalia.
+
+Felicitación en el visor (`FelicitacionVisor.cs`, rediseñada):
+
+- Tarjeta redondeada con degradado verde azulado y borde dorado, con "¡Felicitaciones!" y "Lo lograste". Tres estrellas doradas que aparecen una tras otra, un halo dorado suave y 60 piezas de confeti que estallan detrás de la tarjeta y caen despacio.
+- Entrada con un pequeño rebote (0,45 s), visible 2,4 s, se desvanece en 0,6 s. Sin destellos ni movimientos bruscos. Mide unos 80 cm a 1,2 m delante del paciente. Las imágenes se dibujan por código.
+- Sonido nuevo: arpegio do-mi-sol-do con timbre de campanas, un acorde suave de fondo y un destello agudo; dura 2,0 s, volumen 0,8.
+- Prueba nueva `PruebaFelicitacion`.
+
+Pipeline (`ConstructorVRET`): `Pieza` acepta FBX de una sola malla; los materiales sin textura de los modelos nuevos toman el color de la tabla `ColoresModelosNuevos`, que debe coincidir con `COLORES` en `generar_modelos.py` (el FBX de Blender no trae el color); `MarcarEstatico(grupo, horneado: false)` marca los objetos fijos lejanos sin mapa de luz. Texturas nuevas: RocaEstratos y Lona.
+
+Triángulos añadidos (cálculo del modelo, no medición del Profiler):
+
+| Escena | Añadido | Desglose |
+|---|---|---|
+| Rueda de la fortuna | unos 15.700 | feria 10.734, faroles 1.584, nubes 3.360 |
+| Acantilado | unos 33.700 | valle 23.906, detalles de cumbre 6.400 (dos copias), nubes 3.360 |
+| Edificio | 2.278 | mobiliario |
+
+Pruebas: 17 pruebas PlayMode, todas pasan (21/11/2026).
+
+### Qué tocar en la tesis
+
+- Tabla 3.15 (ver P2-26):
+  - E1: habitación con mobiliario y luz de techo. El estímulo central y el resto del edificio siguen como en P2-26.
+  - E2: feria con carrusel, sillas voladoras, torre de caída, tazas giratorias, puestos, faroles y nubes.
+  - E3: valle con árboles, cabaña, puente y montañas; cumbres con banca, letrero, faroles y caseta.
+- Audio (P2-23): añadir el motor y los crujidos de la rueda y los pasos de madera de la plataforma, además de los cuatro bucles ambientales. Todos son sintéticos. Ver la guía de sonidos en `COMO-USAR-CONSOLA.md`.
+- Iluminación (Parte 6): los faroles de la feria llevan luces puntuales horneadas; la luz de techo del edificio es en tiempo real; los objetos lejanos (montañas, nubes, pasto lejano) no se hornean. Los conteos de objetos con mapa de luz de la Parte 6 ya no valen para la rueda ni el acantilado: volver a contarlos.
+- Triángulos (P2-26 y P2-07):
+  - Rueda: de unos 21.400 a unos 37.000 (después, unos 51.700; ver Parte 11).
+  - Tirolesa y acantilado: de unos 12.400 a unos 46.000, sin contar el plano del valle.
+  - Edificio: +2.278 por el mobiliario.
+- Punto 10 y refuerzo: la felicitación visual es más rica, pero las decisiones sobre C10, RCI-07 y la sección 1.6 (Partes 4 y 7) siguen pendientes. Si se usa el texto de reemplazo de 7.5 ("panel de texto sobre fondo oscuro"), actualizarlo con el aspecto nuevo.
+
+### Lo que no está verificado de estos cambios
+
+- Rendimiento en el Meta Quest 2 con los modelos nuevos (72 FPS). Los triángulos son cálculos.
+- Los sonidos nuevos no se han escuchado.
+- Costo de la luz de techo en tiempo real.
+- La felicitación solo se vio en captura, no en el visor.
+
+---
+
+## Parte 11. Avatar, fondo de la rueda, sonido de la rueda y marco de la puerta
+
+Al 21/11/2026, a pedido del autor, después de probar en el Meta XR Simulator. Todo está sin commit. Reemplaza lo que dice la Parte 10 sobre el sonido de la rueda, los triángulos de la rueda y los árboles provisionales.
+
+### Qué cambió
+
+Sonido de la rueda (el autor dijo que sonaba irreal y extraño). Antes era un zumbido eléctrico de 60 Hz con armónicos y crujidos metálicos. Ahora suena como desde la cabina:
+
+- `RuedaMotor.wav` (bucle de 8 s): rodadura lejana del motor de la base. Ruido grave de 35 a 300 Hz sin tono, con golpes suaves de las juntas del aro al pasar por las ruedas de tracción (cada 1,6 s aproximadamente, irregulares) y una capa tenue de aire. RMS de −27 dBFS.
+- `RuedaCrujido.wav` (bucle de 10 s): la cabina colgando y meciéndose. Tres crujidos lentos de fricción (ruido filtrado cuyo tono se desliza, sin senoides), dos chasquidos tenues y un fondo de viento. RMS de −29,5 dBFS.
+- Volúmenes en `SonidoRueda.cs`: rodadura 0,45 (antes 0,7) y crujidos 0,5 (antes 0,55). Los demás sonidos no cambiaron (se comprobó con hashes).
+
+Fondo de la rueda (se veía vacío al fondo):
+
+- `Assets/Modelos/Fondo.fbx` (generado con `generar_modelos.py`): `Panorama`, una banda circular de 420 m de radio con la silueta de colinas, bosques, campos y dos pueblos (uno con iglesia y otro con tanque de agua). 1.440 triángulos. Textura `Panorama.png` de 4096 × 512 pintada con bruma. Material sin iluminación (Unlit), teñido #C9D3CC y escalado 1,7 veces en altura para que se distinga del cielo. No se hornea. Es una sola pieza y casi no consume.
+- `Bosque`: arboledas sueltas entre 140 y 260 m. 5.768 triángulos. No se hornea.
+- `ParqueArboles` (en `Feria.fbx`): 60 árboles y 14 arbustos entre 45 y 120 m, lejos de los juegos y del sendero. 7.530 triángulos. Horneado. Reemplaza a los árboles provisionales (esferas).
+- La escena RuedaFortuna se regeneró y se horneó de nuevo.
+- Triángulos de la rueda: de unos 37.000 a unos 51.700 (cálculo del modelo).
+
+Marco de la puerta del edificio (parpadeaba al moverse):
+
+- La cara interior de cada jamba coincidía con el canto de la fachada (ambos en x = ±0,60 m) y las dos superficies se disputaban el dibujo (z-fighting).
+- Los marcos ahora entran 3 cm en el vano (centro en ±0,615 m, ancho de 9 cm). El vano queda de 1,14 m.
+- Se corrigió en el constructor y en la escena existente con el menú VRET → 6, que ahora también arregla los marcos. No se regeneró la escena de Nathalia. Verificado en capturas desde varios ángulos.
+
+Avatar del paciente (cuerpo en primera persona):
+
+- `Scripts/Comun/AvatarPaciente.cs`, `Assets/Resources/Avatar/Avatar.fbx` (2.820 triángulos, generado con `generar_modelos.py`) y `AvatarBase.mat`. Cuerpo estilizado sin cabeza (la cámara es la cabeza): torso, cadera, brazos, manos, piernas y pies. Camisa azul, pantalón oscuro, zapatos.
+- Brazos: cinemática inversa de dos huesos. Las manos siguen a los mandos (`LeftHandAnchor` y `RightHandAnchor` del Camera Rig) cuando el mando está rastreado (`OVRInput.GetControllerPositionTracked`). Si no, los brazos cuelgan y se balancean al caminar.
+- Torso: cuelga del cuello, 15 cm detrás y 11 cm debajo de los ojos. Está más atrás que en una persona real para que, al mirar hacia abajo, el pecho no tape la vista. El cuerpo gira con la cabeza cuando esta se aparta más de 35°.
+- Piernas: los pies se apoyan en el piso y dan un paso (0,3 s, arco de 7 cm) cuando el cuerpo se aleja más de 17 cm. En el edificio, donde el paciente camina, da pasos al recorrer la ruta. En la rueda y la tirolesa los pies se apoyan en el vehículo y no caminan cuando este se mueve. Colgado del cable de la tirolesa, las piernas cuelgan y se mecen.
+- Tamaño: según la mayor altura de ojos vista (el modelo mide 1,70 m con ojos a 1,58 m), entre 0,8 y 1,2 veces.
+- No proyecta sombras, para no gastar en el visor.
+- Se ve igual en la réplica de la consola. El estado del visor ahora incluye la posición, la rotación y si se ve cada mano, y la altura del piso. La consola los interpola junto con la cabeza. Con un visor anterior (sin manos), los brazos cuelgan.
+- Prueba nueva `PruebaAvatar` (largo de los huesos, manos en los mandos, pies en el piso, pasos al moverse). 19 pruebas PlayMode, todas pasan.
+- Después, a pedido del autor: el arnés de la tirolesa sigue al cuerpo: el cinturón queda en la cintura del avatar y mira hacia donde mira el cuerpo; las cintas van del gancho de la polea hasta ahí y se estiran o acortan un poco (`PoleaTirolesa.SeguirCuerpo`). Sin avatar, el arnés se balancea solo como antes. Prueba nueva en `PruebaAvatar` (20 pruebas en total, todas pasan).
+- Consola: más espacio entre los botones "Elegir paciente" y "Sesión de prueba" de la barra superior (antes quedaban pegados porque el estilo general de los botones anulaba el margen). Verificado en captura.
+
+### Qué tocar en la tesis
+
+- Tabla 3.12, fila "Estado del visor": añadir "posición, rotación y visibilidad de cada mano, y altura del piso". Lo mismo en la lista de valores del estado de la Parte 1, 1.9.
+- Diseño de interacción y presencia: la tesis no menciona un avatar. Es nuevo. Dónde ponerlo (sección 3.3.1, 3.3.2 o ambas) lo decide el autor. Propuesta de párrafo:
+
+> El paciente se ve con un cuerpo en primera persona, sin cabeza: torso, brazos, manos y piernas. Las manos siguen a los mandos y los pies se apoyan en el piso o en el vehículo. Esto da una referencia corporal dentro del entorno virtual. No cambia que el paciente no controla la locomoción: el recorrido lo comanda el terapeuta desde la consola. El terapeuta ve el mismo cuerpo en la vista replicada.
+
+- Tabla 3.15, fila E2: añadir un fondo con colinas, bosques y pueblos lejanos, y el parque de árboles.
+- Audio (P2-23 y Parte 10): reemplazar la descripción del sonido de la rueda. Ahora son una rodadura lejana del motor de la base (ruido grave, sin tono, con golpes suaves de las juntas) y los crujidos lentos de la cabina meciéndose (ruido filtrado, sin senoides). Siguen siendo sintéticos.
+- Triángulos (P2-26 y P2-07): rueda, unos 51.700. El avatar suma 2.820 en todos los entornos.
+- Marco de la puerta: es la corrección de un defecto visual. No requiere cambio en la tesis.
+
+### Lo que no está verificado de estos cambios
+
+- Rendimiento en el Meta Quest 2 con el avatar y el fondo. Los triángulos son cálculos.
+- El avatar no se ha visto en el visor real. Solo en capturas; en el simulador no se probó.
+- Los sonidos nuevos de la rueda no se han escuchado.
+- El largo de brazos y piernas se ajusta solo por la altura. Personas con proporciones distintas pueden ver la mano separada del mando.
+
+---
+
 ## Lo que no está verificado
 
 No afirmar como logrado en la tesis:
@@ -684,12 +1130,21 @@ No afirmar como logrado en la tesis:
 - Calibración clínica de los siete peldaños de la jerarquía.
 - Que el envío del estado a 20 Hz no afecta los 72 Hz del visor.
 - Los conteos de triángulos son cálculos del modelo, no mediciones del Profiler.
+- 72 FPS en el Quest 2 con la feria, el paisaje, las nubes y el mobiliario nuevos (Parte 10).
+- Los sonidos nuevos (motor y crujidos de la rueda, tablas, felicitación) no se han escuchado.
+- Ver también la Parte 11 para el avatar, el fondo y el sonido rehecho de la rueda.
+- Costo de la luz de techo en tiempo real del edificio.
+- La felicitación rediseñada solo se vio en captura, no en el visor.
+- Rendimiento en el Quest 2 con el avatar y el fondo de la rueda (Parte 11).
+- El avatar no se ha visto en el visor real (solo en capturas; en el simulador no se probó).
+- Los sonidos nuevos de la rueda (Parte 11) no se han escuchado.
+- El largo de brazos y piernas del avatar se ajusta solo por la altura; con otras proporciones, la mano puede verse separada del mando.
 
 ## Pasajes de la tesis con lectura dudosa por extracción
 
 Tablas con columnas desalineadas en el texto extraído: 2.2 (p. 25), 3.1 (pp. 28 y 29), 3.2 (p. 30), 3.6 (p. 37), 3.8 (pp. 40 a 42), 3.9 (pp. 42 a 44), 3.10 (pp. 44 y 45), 3.11 (pp. 45 a 47), 3.12 (pp. 50 y 51), 3.14 (pp. 53 y 54), 3.15 (p. 57). Antes de aplicar un cambio sobre una tabla, comparar con el PDF.
 
-Las figuras 3.3, 3.4 y 3.5 hay que recapturarlas (ver la Parte 5): la opción Cerrar aplicación es nueva, y la tabla 3.14 menciona los botones "Sesión de prueba" y "Guardar CSV", que la lista de hechos no confirma. Verificar en la consola.
+Las figuras 3.3, 3.4 y 3.5 hay que recapturarlas (ver las Partes 5 y 8). Los botones "Sesión de prueba" (pantalla Sesión) y "Guardar CSV" (pantalla Registro) que nombra la Tabla 3.14 existen en la consola.
 
 ## Textos de la tesis dirigidos a un asistente
 

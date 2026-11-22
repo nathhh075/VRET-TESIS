@@ -29,6 +29,7 @@ namespace VRET
         class Archivo { public List<Paciente> pacientes = new List<Paciente>(); }
 
         readonly string ruta;
+        bool lecturaFallida, respaldado;
 
         public List<Paciente> Todos { get; private set; } = new List<Paciente>();
 
@@ -42,20 +43,36 @@ namespace VRET
         {
             try
             {
+                lecturaFallida = false;
                 if (!File.Exists(ruta)) return;
                 var archivo = JsonUtility.FromJson<Archivo>(File.ReadAllText(ruta));
                 Todos = archivo?.pacientes ?? new List<Paciente>();
             }
             catch (Exception e)
             {
+                lecturaFallida = true;
                 Debug.LogWarning("[VRET] No se pudo leer " + ruta + ": " + e.Message);
                 // El próximo Guardar() lo sobrescribiría: se deja una copia para recuperarlo a mano.
-                try { File.Copy(ruta, ruta + ".ilegible", true); } catch (Exception) { }
+                try { File.Copy(ruta, ruta + ".ilegible", true); respaldado = true; } catch (Exception) { }
             }
         }
 
         public void Guardar()
         {
+            if (lecturaFallida && !respaldado)
+            {
+                // Estaba bloqueado (p. ej. abierto en otro programa): se relee y se suman los pacientes creados desde entonces.
+                var creados = Todos;
+                Cargar();
+                if (lecturaFallida && !respaldado)
+                {
+                    Debug.LogError("[VRET] No se guardó " + ruta + " para no borrar su contenido: sigue sin poder leerse. Cierre el programa que lo tiene abierto.");
+                    return;
+                }
+                if (!lecturaFallida)
+                    foreach (var paciente in creados)
+                        if (Buscar(paciente.codigo) == null) Todos.Add(paciente);
+            }
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(ruta));

@@ -54,6 +54,7 @@ namespace VRET
         public const string Regresar = "regresar";
         public const string Velocidad = "velocidad";          // valor = m/s
         public const string Calibrar = "calibrar";
+        public const string Felicitar = "felicitar";      // refuerzo positivo en el visor
         public const string Emergencia = "emergencia";
         public const string Ping = "ping";                    // marca = reloj de la consola (ms)
     }
@@ -106,6 +107,14 @@ namespace VRET
         public int ultimaParada = -1;
         public int paradaDestino = -1;
         public float hz;                    // fotogramas por segundo reales del visor
+        public float tiempo;                // reloj del visor al enviar, en s; la consola interpola con él
+        public int felicitaciones;          // felicitaciones mostradas al paciente desde que arrancó el visor
+        public bool felicitacionAutomatica; // la última fue automática, al llegar a la última parada
+        // Avatar del paciente: manos (mandos) y piso bajo sus pies, en coordenadas del mundo.
+        public Vector3 manoIzquierdaPosicion, manoDerechaPosicion;
+        public Quaternion manoIzquierdaRotacion, manoDerechaRotacion;
+        public bool manoIzquierdaVisible, manoDerechaVisible;
+        public float sueloAltura;
     }
 
     /// <summary>Respuesta del visor a un ping; sirve para medir la latencia de ida y vuelta.</summary>

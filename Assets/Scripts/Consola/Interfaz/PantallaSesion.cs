@@ -9,8 +9,8 @@ namespace VRET
     /// Pantalla principal del operador durante la sesión (diseño de Figma):
     ///   · el visor del paciente ocupa toda la pantalla;
     ///   · la barra superior (ConsolaOperador) lleva las acciones de sesión;
-    ///   · a la derecha, dos tarjetas plegables apiladas, de las que solo una está abierta:
-    ///     Recorrido (pestañas Peldaños, Movimiento y Ajuste fino) y Malestar (SUDS).
+    ///   · a la derecha, tres tarjetas plegables apiladas, de las que solo una está abierta:
+    ///     Recorrido (pestañas Peldaños, Movimiento y Ajuste fino), Malestar (SUDS) y Observaciones.
     /// </summary>
     public class PantallaSesion
     {
@@ -36,7 +36,7 @@ namespace VRET
         readonly VisualElement[] hojas = new VisualElement[3];
         Label distanciaTexto, notaRecorrido;
         VisualElement progresoRelleno, puntos;
-        Button botonAvanzar, botonPausa, botonRegresar;
+        Button botonAvanzar, botonPausa, botonRegresar, botonFelicitar;
         Deslizante velocidad;
         readonly List<VisualElement> tarjetasPunto = new List<VisualElement>();
         float[] metrosParadas = new float[0];
@@ -51,8 +51,17 @@ namespace VRET
         Colapsable suds;
         readonly List<Button> fichasSuds = new List<Button>();
         int sudsSeleccionado = -1;
-        Label ultimoSuds;
+        Label ultimoSuds, anclaSuds;
         Button registrar;
+
+        // Observaciones del terapeuta durante la sesión
+        Colapsable observaciones;
+        TextField campoObservacion;
+        Button anotar;
+        ScrollView listaObservaciones;
+        Label sinObservaciones;
+        RegistroSesion observacionesDe;
+        int eventosRevisados;
 
         // Valores que pidió el operador y que el visor todavía no confirma (la altura cambia de a poco).
         float? alturaPendiente, transparenciaPendiente, velocidadPendiente;
@@ -87,11 +96,19 @@ namespace VRET
             suds = new Colapsable("Malestar (SUDS)", false, "suds-card");
             suds.Cuerpo.Add(CrearContenidoSuds());
             lateral.Add(suds);
+
+            observaciones = new Colapsable("Observaciones", false, "observaciones-card");
+            observaciones.Cuerpo.Add(CrearContenidoObservaciones());
+            lateral.Add(observaciones);
             Raiz.Add(lateral);
 
-            // Acordeón: abrir una tarjeta cierra la otra, así nunca se tapan.
-            panel.alAbrir += () => suds.Fijar(false);
-            suds.alAbrir += () => panel.Fijar(false);
+            // Acordeón: abrir una tarjeta cierra las otras, así nunca se tapan.
+            var tarjetas = new[] { panel, suds, observaciones };
+            foreach (var tarjeta in tarjetas)
+            {
+                var abierta = tarjeta;
+                tarjeta.alAbrir += () => { foreach (var otra in tarjetas) if (otra != abierta) otra.Fijar(false); };
+            }
             MostrarPestana(0);
 
             consola.Cargador.alCambiarEntorno += _ => ReconstruirPuntos();
@@ -202,6 +219,10 @@ namespace VRET
             velocidad.alSoltar += v => consola.Anotar(RegistroSesion.TipoAjuste, "Velocidad " + Numero(v, "0.0") + " m/s");
             velocidad.Fijar(1f);
             seccion.Add(velocidad);
+
+            botonFelicitar = Ui.Boton("Felicitar al paciente", EstiloBoton.Secundario, consola.Felicitar);
+            botonFelicitar.AddToClassList("recorrido__felicitar");
+            seccion.Add(botonFelicitar);
             return seccion;
         }
 
@@ -279,10 +300,16 @@ namespace VRET
                 int v = valor;
                 var ficha = new Button(() => SeleccionarSuds(v)) { text = v.ToString(), focusable = false };
                 ficha.AddToClassList("ficha-suds");
+                // Al pasar el puntero se lee el ancla de ese valor; al salir vuelve la del valor elegido.
+                ficha.RegisterCallback<PointerEnterEvent>(_ => MostrarAncla(v));
+                ficha.RegisterCallback<PointerLeaveEvent>(_ => MostrarAncla(sudsSeleccionado));
                 fichasSuds.Add(ficha);
                 fichas.Add(ficha);
             }
             contenido.Add(fichas);
+            anclaSuds = Ui.Texto("", "suds__ancla");
+            contenido.Add(anclaSuds);
+            MostrarAncla(-1);
 
             var pie = Ui.Caja("fila", "suds__pie");
             ultimoSuds = Ui.Texto("Sin registros en esta sesión", "texto-suave");
@@ -292,6 +319,28 @@ namespace VRET
             registrar.SetEnabled(false);
             pie.Add(registrar);
             contenido.Add(pie);
+            return contenido;
+        }
+
+        VisualElement CrearContenidoObservaciones()
+        {
+            var contenido = Ui.Caja("observaciones__contenido");
+            contenido.Add(Ui.Texto("Lo que observa en el paciente. Cada nota queda en el registro con su tiempo.", "seccion__nota"));
+            campoObservacion = new TextField { multiline = true };
+            campoObservacion.AddToClassList("observacion__campo");
+            contenido.Add(campoObservacion);
+
+            var pie = Ui.Caja("fila", "suds__pie");
+            pie.Add(Ui.Espaciador());
+            anotar = Ui.Boton("Anotar", EstiloBoton.Primario, AnotarObservacion);
+            pie.Add(anotar);
+            contenido.Add(pie);
+
+            sinObservaciones = Ui.Texto("", "texto-suave");
+            contenido.Add(sinObservaciones);
+            listaObservaciones = new ScrollView(ScrollViewMode.Vertical);
+            listaObservaciones.AddToClassList("observaciones__lista");
+            contenido.Add(listaObservaciones);
             return contenido;
         }
 
@@ -314,7 +363,11 @@ namespace VRET
             // El botón dice el valor que va a registrar; sin valor elegido no se puede pulsar.
             registrar.text = valor >= 0 ? "Registrar " + valor : "Registrar";
             registrar.SetEnabled(valor >= 0);
+            MostrarAncla(valor);
         }
+
+        void MostrarAncla(int valor) =>
+            anclaSuds.text = valor >= 0 ? valor + " · " + EscalaSuds.Ancla(valor) : "Elija el valor que mejor describe lo que reporta el paciente.";
 
         void RegistrarSuds()
         {
@@ -325,6 +378,44 @@ namespace VRET
             SeleccionarSuds(-1);
             suds.Fijar(false);
             panel.Fijar(true);
+        }
+
+        void AnotarObservacion()
+        {
+            string texto = campoObservacion.value.Trim();
+            if (texto.Length == 0 || consola.Sesion == null || !consola.Sesion.Activa) return;
+            consola.Anotar(RegistroSesion.TipoObservacion, texto);
+            campoObservacion.value = "";
+        }
+
+        /// <summary>Lista las observaciones de la sesión, la más reciente arriba. Solo agrega las nuevas.</summary>
+        void RefrescarObservaciones(RegistroSesion sesion, bool haySesion)
+        {
+            campoObservacion.SetEnabled(haySesion);
+            anotar.SetEnabled(haySesion && campoObservacion.value.Trim().Length > 0);
+
+            if (observacionesDe != sesion)
+            {
+                observacionesDe = sesion;
+                eventosRevisados = 0;
+                listaObservaciones.Clear();
+            }
+            if (sesion != null)
+            {
+                for (; eventosRevisados < sesion.Eventos.Count; eventosRevisados++)
+                {
+                    var evento = sesion.Eventos[eventosRevisados];
+                    if (evento.tipo != RegistroSesion.TipoObservacion) continue;
+                    var fila = Ui.Caja("observacion__fila");
+                    fila.Add(Ui.Texto(RegistroSesion.FormatoTiempo(evento.segundos), "observacion__tiempo"));
+                    fila.Add(Ui.Texto(evento.detalle, "observacion__texto"));
+                    listaObservaciones.Insert(0, fila);
+                }
+            }
+            bool vacia = listaObservaciones.childCount == 0;
+            sinObservaciones.text = haySesion ? "Sin observaciones en esta sesión." : "Inicie una sesión para anotar observaciones.";
+            Ui.Mostrar(sinObservaciones, vacia || !haySesion);
+            Ui.Mostrar(listaObservaciones, !vacia);
         }
 
         void MarcarPendiente() => pendienteDesde = Time.unscaledTime;
@@ -385,12 +476,13 @@ namespace VRET
             Ui.Mostrar(pastillaVivo, !cargando);
             Ui.Mostrar(pastillaCarga, cargando);
             pastillaDerecha.text = conectado
-                ? LugarActual(estado) + " · " + Numero(estado.altura, "0.#") + " m · " + Mathf.RoundToInt(estado.hz) + " Hz"
+                ? LugarActual(estado) + " · " + Numero(consola.AlturaPaciente(estado), "0.#") + " m · " + Mathf.RoundToInt(estado.hz) + " Hz"
                 : "— Hz";
 
             RefrescarRecorrido(estado, conectado);
             RefrescarPeldanos();
             RefrescarAjustes(estado, conectado);
+            RefrescarObservaciones(sesion, haySesion);
 
             ultimoSuds.text = sesion != null && sesion.SudsUltimo >= 0
                 ? "Último: " + sesion.SudsUltimo + " · máximo " + sesion.SudsMaximo
@@ -413,6 +505,7 @@ namespace VRET
             botonAvanzar.SetEnabled(conectado);
             botonPausa.SetEnabled(conectado && estado.movimiento != EstadoMovimiento.Detenido);
             botonRegresar.SetEnabled(conectado);
+            botonFelicitar.SetEnabled(conectado);
             velocidad.Habilitar(conectado);
             if (conectado && Resolver(ref velocidadPendiente, estado.velocidadCrucero, 0.05f)) velocidad.Fijar(estado.velocidadCrucero);
 

@@ -15,6 +15,7 @@ namespace VRET
     ///   • Emergencia: detiene al paciente y lo lleva a la zona de calma.
     ///   • Sin consola: frena al paciente, porque nadie podría detenerlo.
     ///   • Sonido: un bucle de ambiente por entorno, que solo suena en el visor.
+    ///   • Refuerzo: felicita al paciente cuando lo pide el terapeuta o al llegar a la última parada.
     /// </summary>
     [RequireComponent(typeof(ServidorVisor), typeof(CargadorEntornos))]
     public class SesionVisor : MonoBehaviour
@@ -38,11 +39,17 @@ namespace VRET
         ServidorVisor servidor;
         CargadorEntornos cargador;
         VeloVisor velo;
+        FelicitacionVisor felicitacion;
+        AvatarPaciente avatar;
+        Transform manoIzquierda, manoDerecha;   // LeftHandAnchor / RightHandAnchor del Camera Rig
         AudioSource ambiente;
         Coroutine transicion;
         bool enTransicion;
         bool emergencia;
         bool habiaConsola;
+        int felicitaciones;
+        bool felicitacionAutomatica, felicitadoEnEntorno;
+        int paradaVista = -1;
         float proximoEstado;
         float duracionFotograma = 1f / 72f;
         readonly EstadoVisor estado = new EstadoVisor();
@@ -58,7 +65,14 @@ namespace VRET
             cargador = GetComponent<CargadorEntornos>();
             if (recorrido == null) recorrido = FindAnyObjectByType<RecorridoPaciente>();
             if (cabeza == null && Camera.main != null) cabeza = Camera.main.transform;
-            if (cabeza != null) velo = VeloVisor.Crear(cabeza);
+            if (cabeza != null)
+            {
+                velo = VeloVisor.Crear(cabeza);
+                felicitacion = FelicitacionVisor.Crear(cabeza);
+            }
+            avatar = AvatarPaciente.Crear("Avatar del paciente");
+            manoIzquierda = BuscarAncla("LeftHandAnchor");
+            manoDerecha = BuscarAncla("RightHandAnchor");
             ambiente = gameObject.AddComponent<AudioSource>();
             ambiente.loop = true;
             ambiente.volume = 0f;
@@ -92,6 +106,7 @@ namespace VRET
                 case Accion.Barandas: barandasPedidas = comando.activo; break;
                 case Accion.Transparencia: transparenciaPedida = comando.valor; break;
                 case Accion.Emergencia: ActivarEmergencia(); break;
+                case Accion.Felicitar: Felicitar(automatica: false); break;
                 default: EjecutarRecorrido(comando); break;
             }
         }
@@ -111,6 +126,13 @@ namespace VRET
                 case Accion.IrAParada: recorrido.IrAParada(comando.indice); break;
                 case Accion.Regresar: recorrido.RegresarAlInicio(); break;
             }
+        }
+
+        void Felicitar(bool automatica)
+        {
+            felicitaciones++;
+            felicitacionAutomatica = automatica;
+            if (felicitacion != null) felicitacion.Mostrar();
         }
 
         void ActivarEmergencia()
@@ -160,6 +182,8 @@ namespace VRET
                 ambiente.Play();
             }
 
+            felicitadoEnEntorno = false;
+            paradaVista = -1;
             var ruta = cargador.Ruta;
             if (recorrido == null || ruta == null || ruta.Trayectoria == null) return;
             recorrido.CambiarTrayectoria(ruta.Trayectoria, ruta.ParadasMetros());
@@ -181,6 +205,7 @@ namespace VRET
                 ruta.UbicarVehiculo(recorrido.DistanciaMetros);
                 if (ruta.AlturaPorRecorrido && cargador.Parametros != null)
                     cargador.Parametros.FijarAltura(ruta.AlturaEn(recorrido.DistanciaMetros));
+                FelicitarAlLlegar(ruta);
             }
 
             duracionFotograma = Mathf.Lerp(duracionFotograma, Time.unscaledDeltaTime, 0.05f);
@@ -191,6 +216,42 @@ namespace VRET
                 LlenarEstado();
                 servidor.Enviar(estado);
             }
+        }
+
+        static Transform BuscarAncla(string nombre)
+        {
+            var objeto = GameObject.Find(nombre);
+            return objeto != null ? objeto.transform : null;
+        }
+
+        // Después de que el Camera Rig actualizó cabeza y mandos, y de que el recorrido movió al paciente.
+        void LateUpdate()
+        {
+            if (avatar == null || cabeza == null) return;
+            var ruta = cargador.Ruta;
+            var polea = ruta != null && ruta.Vehiculo != null ? ruta.Vehiculo.GetComponent<PoleaTirolesa>() : null;
+            avatar.Actualizar(new AvatarPaciente.Pose(cabeza.position, cabeza.rotation, !enTransicion),
+                Mano(manoIzquierda, OVRInput.Controller.LTouch), Mano(manoDerecha, OVRInput.Controller.RTouch),
+                Suelo, ruta != null ? ruta.Vehiculo : null, polea != null && polea.EnCable, Time.deltaTime);
+            if (polea != null && avatar.Visible) polea.SeguirCuerpo(avatar.Cintura, avatar.Frente);
+        }
+
+        float Suelo => recorrido != null ? recorrido.transform.position.y : 0f;
+
+        static AvatarPaciente.Pose Mano(Transform ancla, OVRInput.Controller mando) =>
+            new AvatarPaciente.Pose(ancla != null ? ancla.position : Vector3.zero, ancla != null ? ancla.rotation : Quaternion.identity,
+                ancla != null && OVRInput.GetControllerPositionTracked(mando));
+
+        /// <summary>Una felicitación automática por entorno, cuando el paciente llega a la última parada del recorrido.</summary>
+        void FelicitarAlLlegar(RutaEntorno ruta)
+        {
+            int parada = recorrido.UltimaParada;
+            if (parada == paradaVista) return;
+            paradaVista = parada;
+            if (felicitadoEnEntorno || enTransicion || emergencia || cargador.EscenaActual == CatalogoEntornos.ZonaCalma) return;
+            if (ruta.CantidadParadas < 2 || parada != ruta.CantidadParadas - 1) return;
+            felicitadoEnEntorno = true;
+            Felicitar(automatica: true);
         }
 
         void AplicarPedidos(bool instantaneo)
@@ -230,6 +291,9 @@ namespace VRET
             estado.nombreVisor = servidor.NombreVisor;
             estado.entorno = cargador.EscenaActual;
             estado.cargando = enTransicion;
+            estado.tiempo = Time.realtimeSinceStartup;
+            estado.felicitaciones = felicitaciones;
+            estado.felicitacionAutomatica = felicitacionAutomatica;
             estado.emergencia = emergencia;
 
             if (cabeza != null)
@@ -237,6 +301,16 @@ namespace VRET
                 estado.cabezaPosicion = cabeza.position;
                 estado.cabezaRotacion = cabeza.rotation;
             }
+
+            var izquierda = Mano(manoIzquierda, OVRInput.Controller.LTouch);
+            var derecha = Mano(manoDerecha, OVRInput.Controller.RTouch);
+            estado.manoIzquierdaPosicion = izquierda.posicion;
+            estado.manoIzquierdaRotacion = izquierda.rotacion;
+            estado.manoIzquierdaVisible = izquierda.valida;
+            estado.manoDerechaPosicion = derecha.posicion;
+            estado.manoDerechaRotacion = derecha.rotacion;
+            estado.manoDerechaVisible = derecha.valida;
+            estado.sueloAltura = Suelo;
 
             estado.altura = parametros != null ? parametros.Altura : 0f;
             estado.barandas = parametros != null && parametros.Barandas;

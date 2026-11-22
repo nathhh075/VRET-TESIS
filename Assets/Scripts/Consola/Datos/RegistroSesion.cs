@@ -27,6 +27,8 @@ namespace VRET
         public const string TipoSuds = "SUDS";
         public const string TipoEmergencia = "Emergencia";
         public const string TipoConexion = "Conexión";
+        public const string TipoRefuerzo = "Refuerzo";
+        public const string TipoObservacion = "Observación";
 
         readonly List<Evento> eventos = new List<Evento>();
 
@@ -89,7 +91,8 @@ namespace VRET
                      .Append(evento.segundos.ToString("0.0", CultureInfo.InvariantCulture)).Append(';')
                      .Append(FormatoTiempo(evento.segundos)).Append(';')
                      .Append(evento.tipo).Append(';')
-                     .Append((evento.detalle ?? "").Replace(';', ',')).Append(';')
+                     // Las observaciones son texto libre: sin ';' ni saltos de línea, que romperían el CSV.
+                     .Append((evento.detalle ?? "").Replace(';', ',').Replace('\r', ' ').Replace('\n', ' ')).Append(';')
                      .Append(evento.suds >= 0 ? evento.suds.ToString(CultureInfo.InvariantCulture) : "")
                      .AppendLine();
             }
