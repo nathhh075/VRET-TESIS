@@ -116,3 +116,6 @@ InitTestScene*.unity*
 /VRET-CONSOLA/
 /CONSOLA_VRET/
 /VISOR_VRET/
+/CONSOLA/
+/VISOR/
+.idea/
