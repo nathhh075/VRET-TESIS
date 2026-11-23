@@ -119,3 +119,6 @@ InitTestScene*.unity*
 /CONSOLA/
 /VISOR/
 .idea/
+
+# Documentos de trabajo del equipo (no van a GitHub)
+/*.md

@@ -106,76 +106,117 @@ def ruido_perfil(n, g, perfil):
     return x / x.std()
 
 
-def motor_rueda():
-    """Accionamiento oido desde la cabina, a ~20 m: rodadura grave lejana, golpe sordo de las juntas del aro
-    al pasar por los neumaticos y un soplo de aire tenue. Sin tonos. Periodico (8 s)."""
-    g = np.random.default_rng(7101)
-    dur = 8
-    n = SR * dur
-    t = np.arange(n) / SR
-    # retumbo: ruido tipo marron/rosa entre ~35 y 300 Hz con ondulacion lenta (ciclos enteros => bucle)
-    ret = ruido_perfil(n, g, lambda f: (f / 35) ** 2 / (1 + (f / 35) ** 2) / np.sqrt(1 + (f / 60) ** 2) / (1 + (f / 300) ** 4))
-    ret *= 1 + 0.2 * np.sin(2 * np.pi * 1 * t / dur + g.uniform(0, 6.28)) + 0.12 * np.sin(2 * np.pi * 3 * t / dur + g.uniform(0, 6.28))
-    # golpes sordos: 5 juntas en 8 s (periodo 1.6 s) con jitter y amplitud irregular, envueltos circularmente
-    lg = int(0.7 * SR)
-    tt = np.arange(lg) / SR
-    gol = np.zeros(n)
-    for k in range(5):
-        t0 = (k * dur / 5 + g.uniform(-0.12, 0.12)) % dur
-        r = ruido_perfil(lg, g, lambda f: (f / 30) ** 2 / (1 + (f / 30) ** 2) / (1 + (f / 110) ** 4))
-        ev = r * np.minimum(1, tt / 0.012) * np.exp(-tt / 0.09) * g.uniform(0.7, 1.3)
-        idx = (int(t0 * SR) + np.arange(lg)) % n
-        gol[idx] += ev
-    aire = ruido_perfil(n, g, lambda f: 1 / (1 + np.exp(-(f - 300) / 40)) / (1 + np.exp((f - 2000) / 150)))
-    aire *= 1 + 0.4 * np.sin(2 * np.pi * 2 * t / dur + g.uniform(0, 6.28)) + 0.2 * np.sin(2 * np.pi * 5 * t / dur + g.uniform(0, 6.28))
-    x = ret + 0.9 * gol / gol.std() + 0.07 * aire
-    x -= x.mean()
-    return x * 10 ** (-27 / 20) / np.sqrt(np.mean(x ** 2))
+def colocar(buf, ev, t0):
+    """Suma un evento en buf con indices circulares: la cola vuelve al inicio y el bucle no tiene costura."""
+    buf[(int(t0 * SR) + np.arange(ev.size)) % buf.size] += ev
 
 
-def crujido_rueda():
-    """Cabina colgando y balanceandose: 3 crujidos lentos de pivote bajo carga (ruido de friccion filtrado con
-    centro que se desliza y aleteo stick-slip), algun tic leve de asentamiento y lecho de viento. Periodico (10 s)."""
-    g = np.random.default_rng(7202)
+def mecanismo_rueda():
+    """Maquinaria de la rueda oida desde la cabina: motor electrico grande (60 Hz y armonicos con leve modulacion),
+    reductor de engranajes (tono de engrane y ruido), traqueteo de cadena, golpe sordo rítmico del mecanismo,
+    rodamientos y algun chirrido metalico suave. Periodico por construccion (8-10 s, ciclos enteros)."""
+    g = np.random.default_rng(7303)
     dur = 10
     n = SR * dur
     t = np.arange(n) / SR
-    largo = int(1.5 * SR)
-    buf = np.zeros(n + largo)
-    for t0, d, f0, f1 in [(1.2, 0.9, 520, 880), (4.8, 0.6, 1250, 700), (7.7, 1.1, 480, 340)]:
-        t0 += g.uniform(-0.3, 0.3)
-        m = int(d * SR)
-        u = np.arange(m) / m
-        fc = f0 * (f1 / f0) ** (u * u * (3 - 2 * u)) * (1 + 0.05 * np.sin(2 * np.pi * g.uniform(2, 4) * u))  # glissando suave
-        w = 2 * np.sin(np.pi * fc / SR)
-        q = 1 / 3.5  # Q ~ 3.5: banda estrecha pero no resonante
-        e = g.standard_normal(m)
-        bp = np.zeros(m); lp = bd = 0.0
-        for i in range(m):  # filtro de variables de estado de frecuencia variable
-            lp += w[i] * bd
-            hp = e[i] - lp - q * bd
-            bd += w[i] * hp
-            bp[i] = bd
-        fase = 2 * np.pi * np.cumsum(g.uniform(18, 38, m)) / SR  # stick-slip: aleteo irregular
-        flut = np.clip(0.55 + 0.6 * np.sin(fase) + 0.2 * np.sin(2.3 * fase + 1), 0.05, None)
-        ev = bp * flut * np.sin(np.pi * u) ** 1.5
-        k = int(t0 * SR) % n
-        buf[k:k + m] += ev / np.abs(ev).max() * g.uniform(0.7, 1.0)
-    # ticks de madera/metal al asentarse: ruido corto y grave
-    ker = np.exp(-np.arange(int(0.004 * SR)) / (0.0006 * SR))
-    for t0 in (3.1, 9.0):
-        tic = np.convolve(g.standard_normal(int(0.03 * SR)), ker)[: int(0.03 * SR)]
-        tic *= np.exp(-np.arange(tic.size) / (0.006 * SR))
-        k = int((t0 + g.uniform(-0.3, 0.3)) * SR) % n
-        buf[k:k + tic.size] += 0.25 * tic / np.abs(tic).max()
-    x = buf[:n].copy()
-    x[:largo] += buf[n:]  # la cola pasa por el inicio: sin costura
-    cama = ruido_perfil(n, g, lambda f: 1 / (1 + np.exp(-(f - 100) / 20)) / (1 + np.exp((f - 1200) / 120)))
-    cama *= 1 + 0.4 * np.sin(2 * np.pi * 2 * t / dur + g.uniform(0, 6.28)) + 0.2 * np.sin(2 * np.pi * 7 * t / dur + g.uniform(0, 6.28))
-    x = x / x.std() + 0.25 * cama
-    x = np.tanh(x / (2.5 * x.std()))
+    fase = lambda: g.uniform(0, 6.28)
+    # motor: fundamental con FM lenta (carga variable) y armonicos decrecientes
+    ph = 2 * np.pi * 60 * t + 0.4 * np.sin(2 * np.pi * 3 * t / dur + fase())
+    motor = sum(a * np.sin(k * ph + fase()) for k, a in [(1, 1), (2, .6), (3, .45), (4, .25), (6, .15), (8, .08)])
+    motor *= 1 + 0.08 * np.sin(2 * np.pi * 3 * t / dur + fase()) + 0.05 * np.sin(2 * np.pi * 7 * t / dur + fase())
+    ret = ruido_perfil(n, g, lambda f: (f / 20) ** 2 / (1 + (f / 20) ** 2) / (1 + (f / 200) ** 2))
+    # reductor: tono de engrane (410 Hz = dientes x vueltas) con aleteo a la frecuencia de giro (3,2 Hz) + ruido de banda
+    wob = 1 + 0.3 * np.sin(2 * np.pi * 32 * t / dur + fase())
+    eng = sum(a * np.sin(2 * np.pi * f * t + fase()) for f, a in [(410, 1), (820, .4), (1230, .15)]) * wob
+    engr = ruido_perfil(n, g, lambda f: np.exp(-((f - 600) / 350) ** 2)) * wob
+    # cadena: 14 eslabones/s, burbujas cortas de ruido de banda media; cada 14 el eslabon de tension suena mas
+    lc = int(0.025 * SR)
+    tc = np.arange(lc) / SR
+    plant = [ruido_perfil(lc, g, lambda f, c=c: np.exp(-((f - c) / 1500) ** 2)) * np.minimum(1, tc / 0.0005) * np.exp(-tc / 0.004)
+             for c in g.uniform(1800, 3200, 6)]
+    cad = np.zeros(n)
+    for k in range(140):
+        colocar(cad, plant[g.integers(6)] * g.uniform(0.6, 1.0) * (1.6 if k % 14 == 0 else 1), (k / 14 + g.uniform(-0.004, 0.004)) % dur)
+    # golpe sordo del mecanismo: 8 en 10 s, con jitter
+    lt = int(0.3 * SR)
+    tt = np.arange(lt) / SR
+    gol = np.zeros(n)
+    for k in range(8):
+        r = ruido_perfil(lt, g, lambda f: (f / 40) ** 2 / (1 + (f / 40) ** 2) / (1 + (f / 250) ** 4))
+        ev = (np.sin(2 * np.pi * 65 * tt + fase()) + 0.5 * r) * np.minimum(1, tt / 0.004) * np.exp(-tt / 0.06)
+        colocar(gol, ev * g.uniform(0.8, 1.2), (k * 1.25 + g.uniform(-0.03, 0.03)) % dur)
+    # chirridos metalicos esporadicos: ruido de banda muy estrecha con aleteo, breves y suaves
+    chi = np.zeros(n)
+    for t0, fc in [(1.8, 2300), (5.3, 1750), (8.4, 2800)]:
+        lq = int(g.uniform(0.35, 0.55) * SR)
+        u = np.arange(lq) / lq
+        r = ruido_perfil(lq, g, lambda f: np.exp(-((f - fc) / 90) ** 2))
+        colocar(chi, r * np.sin(np.pi * u) ** 2 * (1 + 0.5 * np.sin(2 * np.pi * g.uniform(8, 14) * u + fase())), t0)
+    rod = ruido_perfil(n, g, lambda f: np.exp(-((f - 4200) / 1800) ** 2)) * (1 + 0.3 * np.sin(2 * np.pi * 2 * t / dur + fase()))
+    nz = lambda x: x / x.std()
+    x = nz(motor) + 0.6 * ret + 0.35 * nz(eng) + 0.2 * engr + 0.35 * nz(cad) + 0.6 * nz(gol) + 0.2 * nz(chi) + 0.1 * rod
     x -= x.mean()
-    return x * 10 ** (-29.5 / 20) / np.sqrt(np.mean(x ** 2))
+    return x * 10 ** (-24 / 20) / np.sqrt(np.mean(x ** 2))
+
+
+def musica_feria():
+    """Vals original de organillo de feria (compas 3/4, sol mayor, 160 ppm, 32 compases = 36 s): melodia sobre tubos de
+    organo (armonicos, vibrato, soplo de aire), bajo y acordes 'oom-pah-pah', bombo y platillo suaves, eco de sala.
+    Las notas se suman con indices circulares: el bucle empalma de forma continua."""
+    g = np.random.default_rng(7404)
+    beat = 60 / 160
+    n = int(32 * 3 * beat * SR)
+    buf = lambda: np.zeros(n)
+    midi = lambda m: 440 * 2 ** ((m - 69) / 12)
+
+    def nota(dst, m, t0, dur, amp, arm, vib=0.004):
+        d = dur + 0.06
+        tn = np.arange(int(d * SR)) / SR
+        ph = 2 * np.pi * midi(m) * tn + vib * np.sin(2 * np.pi * 5.5 * tn + g.uniform(0, 6.28)) * (midi(m) / 200)
+        y = sum(a * np.sin(k * ph) for k, a in enumerate(arm, 1))
+        env = np.minimum(1, tn / 0.015) * np.where(tn < dur, 1, np.maximum(0, 1 - (tn - dur) / 0.06))
+        y = y * env * amp
+        n_aire = int(0.04 * SR)
+        y[:n_aire] += 0.05 * amp * g.standard_normal(n_aire) * np.exp(-np.arange(n_aire) / (0.01 * SR))   # soplo al abrir el tubo
+        colocar(dst, y, t0)
+
+    G, C, D7, Am, Em = (43, [59, 62, 67]), (48, [60, 64, 67]), (50, [60, 66, 69]), (45, [60, 64, 69]), (40, [59, 64, 67])
+    A1 = [[(71, 1), (74, 1), (79, 1)], [(78, 1.5), (76, .5), (74, 1)], [(72, 1), (76, 1), (79, 1)], [(79, 1.5), (74, .5), (71, 1)],
+          [(69, 1), (72, 1), (76, 1)], [(74, 1), (78, 1), (72, 1)]]
+    A_half = A1 + [[(71, 1), (74, .5), (76, .5), (74, 1)], [(78, 1), (74, 1), (69, 1)]]
+    A_full = A1 + [[(71, 1), (74, 1), (79, 1)], [(79, 3)]]
+    B = [[(76, 1), (79, 1), (84, 1)], [(83, .5), (81, .5), (79, 1), (76, 1)], [(74, 1), (79, 1), (83, 1)], [(79, 1.5), (76, .5), (79, 1)],
+         [(81, 1), (84, 1), (81, 1)], [(78, 1), (81, 1), (84, 1)], [(83, 1), (79, 1), (74, 1)], [(74, 1.5), (72, .5), (69, 1)]]
+    arm_A = [G, G, C, G, Am, D7, G, G]
+    arm_half = [G, G, C, G, Am, D7, G, D7]
+    arm_B = [C, C, G, Em, Am, D7, G, D7]
+    secciones = [(A_half, arm_half), (A_full, arm_A), (B, arm_B), (A_full, arm_A)]
+    mel, bajo, acor, perc = buf(), buf(), buf(), buf()
+    org = [1, .5, .35, .25, .15, .1, .07]
+    bar = 0
+    for melod, armon in secciones:
+        for compas, (bs, tri) in zip(melod, armon):
+            t0 = bar * 3 * beat
+            tm = t0
+            for m, b in compas:
+                nota(mel, m, tm, b * beat * 0.88, 1.0, org)
+                tm += b * beat
+            nota(bajo, bs, t0, beat * 0.8, 0.6, [1, .6, .3])
+            for p in (1, 2):
+                for m in tri:
+                    nota(acor, m, t0 + p * beat, beat * 0.55, 0.22, [1, .4, .2, .1])
+            tb = np.arange(int(0.25 * SR)) / SR
+            colocar(perc, np.sin(2 * np.pi * (50 * tb + 40 * 0.035 * (1 - np.exp(-tb / 0.035)))) * np.exp(-tb / 0.09) * 0.5, t0)   # bombo: barrido de 90 a 50 Hz
+            for p in (1, 2):
+                lp = int(0.12 * SR)
+                tp = np.arange(lp) / SR
+                colocar(perc, ruido_perfil(lp, g, lambda f: 1 / (1 + np.exp(-(f - 3500) / 300))) * np.exp(-tp / 0.03) * 0.12, t0 + p * beat)   # platillo
+            bar += 1
+    x = mel + 0.9 * acor + bajo + 0.7 * perc
+    for d, k in [(0.11, 0.22), (0.23, 0.12)]:   # eco de sala, circular
+        x = x + k * np.roll(x, int(d * SR))
+    x -= x.mean()
+    return x * 10 ** (-23 / 20) / np.sqrt(np.mean(x ** 2))
 
 
 def pico_espectral(y):
@@ -222,5 +263,5 @@ if __name__ == "__main__":
     for i, c in enumerate(cfg, 1):
         escribir_y_verificar(tabla(*c), os.path.join(out, f"Tablas{i}.wav"), pico_esp_max=150)
     escribir_y_verificar(felicitaciones(), os.path.join(out, "Felicitaciones.wav"), dur_max=2.2)
-    escribir_y_verificar(motor_rueda(), os.path.join(out, "RuedaMotor.wav"), bucle=True)
-    escribir_y_verificar(crujido_rueda(), os.path.join(out, "RuedaCrujido.wav"), bucle=True, rms_lim=(-31, -26))
+    escribir_y_verificar(mecanismo_rueda(), os.path.join(out, "RuedaMecanismo.wav"), bucle=True)
+    escribir_y_verificar(musica_feria(), os.path.join(out, "MusicaFeria.wav"), bucle=True, rms_lim=(-26, -20))

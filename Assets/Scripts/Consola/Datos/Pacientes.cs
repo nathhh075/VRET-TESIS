@@ -103,5 +103,37 @@ namespace VRET
             Guardar();
             return paciente;
         }
+
+        /// <summary>Patrón de los CSV de un paciente: RegistroSesion.GuardarCsv los nombra "&lt;código&gt;_aaaa-MM-dd_HH-mm-ss.csv".</summary>
+        static string[] CsvDe(string carpetaSesiones, string codigo)
+        {
+            if (!Directory.Exists(carpetaSesiones)) return new string[0];
+            // La fecha de ancho fijo evita confundir "M-1" con "M-1_2" (los códigos admiten guion bajo).
+            return Directory.GetFiles(carpetaSesiones, codigo + "_????-??-??_??-??-??.csv");
+        }
+
+        public int ContarSesiones(string carpetaSesiones, string codigo) => CsvDe(carpetaSesiones, codigo).Length;
+
+        /// <summary>
+        /// Elimina el paciente y los CSV de sus sesiones. Devuelve los CSV que no se pudieron borrar
+        /// (p. ej. abiertos en Excel); el paciente se elimina de todos modos.
+        /// </summary>
+        public List<string> Eliminar(string codigo, string carpetaSesiones)
+        {
+            var fallidos = new List<string>();
+            var paciente = Buscar(codigo);
+            if (paciente == null) return fallidos;
+            foreach (string csv in CsvDe(carpetaSesiones, paciente.codigo))
+            {
+                try { File.Delete(csv); }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    fallidos.Add(Path.GetFileName(csv));
+                }
+            }
+            Todos.Remove(paciente);
+            Guardar();
+            return fallidos;
+        }
     }
 }

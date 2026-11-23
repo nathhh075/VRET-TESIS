@@ -14,6 +14,7 @@ namespace VRET
         VisualElement formulario, filas, vacio;
         TextField campoCodigo, campoEdad;
         Label errorFormulario;
+        VisualElement confirmacion;
 
         public PantallaPacientes(ConsolaOperador consola)
         {
@@ -32,10 +33,13 @@ namespace VRET
 
             Raiz.Add(CrearFormulario());
 
+            confirmacion = Ui.Caja("confirmacion");
+            Raiz.Add(confirmacion);
+
             var tabla = Ui.Tarjeta();
             tabla.AddToClassList("tabla");
             var cabecera = Ui.Caja("tabla__cabecera");
-            foreach (var columna in new[] { "Código", "Edad", "Sesiones", "Peldaño máx.", "Última sesión", "" })
+            foreach (var columna in new[] { "Código", "Edad", "Sesiones", "Peldaño máx.", "Última sesión", "", "" })
                 cabecera.Add(Ui.Texto(columna, "celda"));
             tabla.Add(cabecera);
             var desplazable = new ScrollView(ScrollViewMode.Vertical);
@@ -47,6 +51,7 @@ namespace VRET
             Raiz.Add(tabla);
 
             Ui.Mostrar(formulario, false);
+            Ui.Mostrar(confirmacion, false);
             Reconstruir();
         }
 
@@ -99,8 +104,29 @@ namespace VRET
             consola.Avisar(TipoAlerta.Exito, "Paciente creado", paciente.codigo + " · " + paciente.edad + " años");
         }
 
+        void PedirConfirmacion(Paciente p)
+        {
+            if (consola.TieneSesionActiva(p)) return;
+            int sesiones = consola.Pacientes.ContarSesiones(consola.CarpetaSesiones, p.codigo);
+            confirmacion.Clear();
+            confirmacion.Add(new Alerta(TipoAlerta.Error, "¿Eliminar al paciente " + p.codigo + "?",
+                "Se borrarán el paciente y " + (sesiones == 1 ? "su sesión registrada (1 archivo CSV)" : "sus " + sesiones + " sesiones registradas (archivos CSV)") +
+                ". Esta acción no se puede deshacer."));
+            var acciones = Ui.Caja("fila", "formulario__acciones");
+            acciones.Add(Ui.Boton("Eliminar definitivamente", EstiloBoton.Peligro, () =>
+            {
+                Ui.Mostrar(confirmacion, false);
+                consola.EliminarPaciente(p);
+                Reconstruir();
+            }));
+            acciones.Add(Ui.Boton("Cancelar", EstiloBoton.Fantasma, () => Ui.Mostrar(confirmacion, false)));
+            confirmacion.Add(acciones);
+            Ui.Mostrar(confirmacion, true);
+        }
+
         public void Reconstruir()
         {
+            Ui.Mostrar(confirmacion, false);
             filas.Clear();
             var pacientes = consola.Pacientes.Todos;
             subtitulo.text = pacientes.Count == 1 ? "1 paciente registrado" : pacientes.Count + " pacientes registrados";
@@ -118,6 +144,12 @@ namespace VRET
                 var accion = Ui.Boton("Iniciar sesión →", EstiloBoton.Fantasma, () => consola.IniciarSesion(p), pequeno: true);
                 accion.AddToClassList("celda");
                 fila.Add(accion);
+                var eliminar = Ui.Boton("Eliminar", EstiloBoton.Fantasma, () => PedirConfirmacion(p), pequeno: true);
+                eliminar.AddToClassList("celda");
+                bool enCurso = consola.TieneSesionActiva(p);
+                eliminar.SetEnabled(!enCurso);
+                if (enCurso) eliminar.tooltip = "Finalice la sesión en curso para poder eliminar a este paciente.";
+                fila.Add(eliminar);
                 filas.Add(fila);
             }
         }

@@ -63,6 +63,37 @@ public class PruebaDatosConsola
     }
 
     [Test]
+    public void Eliminar_un_paciente_borra_su_registro_y_sus_csv_y_deja_intacto_a_otro()
+    {
+        string carpeta = Path.Combine(Path.GetTempPath(), "vret-prueba-" + Path.GetRandomFileName());
+        string sesiones = Path.Combine(carpeta, "Sesiones");
+        try
+        {
+            var almacen = new AlmacenPacientes(carpeta);
+            almacen.Agregar("A-1", 30);
+            almacen.Agregar("A-1_2", 31);   // su código empieza igual que el de A-1
+            Directory.CreateDirectory(sesiones);
+            string a1 = Path.Combine(sesiones, "A-1_2026-11-23_10-00-00.csv");
+            string a2 = Path.Combine(sesiones, "A-1_2026-11-24_10-00-00.csv");
+            string otro = Path.Combine(sesiones, "A-1_2_2026-11-23_10-00-00.csv");
+            foreach (string ruta in new[] { a1, a2, otro }) File.WriteAllText(ruta, "x");
+
+            Assert.AreEqual(2, almacen.ContarSesiones(sesiones, "A-1"));
+            Assert.IsEmpty(almacen.Eliminar("A-1", sesiones));
+
+            Assert.IsFalse(File.Exists(a1));
+            Assert.IsFalse(File.Exists(a2));
+            Assert.IsTrue(File.Exists(otro), "El CSV de otro paciente no se toca");
+            var leido = new AlmacenPacientes(carpeta);
+            CollectionAssert.AreEqual(new[] { "A-1_2" }, leido.Todos.ConvertAll(p => p.codigo));
+        }
+        finally
+        {
+            if (Directory.Exists(carpeta)) Directory.Delete(carpeta, true);
+        }
+    }
+
+    [Test]
     public void Si_el_csv_esta_abierto_en_otro_programa_falla_con_IOException()
     {
         // ConsolaOperador.GuardarRegistro atrapa IOException para avisar al operador y dejar reintentar.

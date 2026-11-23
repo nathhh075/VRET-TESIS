@@ -87,7 +87,23 @@ namespace VRET
 
         void Start()
         {
+            ActivarFoveacion();
             if (!string.IsNullOrEmpty(entornoInicial)) CambiarEntorno(entornoInicial, duracionFundido);
+        }
+
+        // Renderizado foveado fijo (Quest 2 no sigue la mirada): la periferia de cada ojo se dibuja con menos
+        // resolución, donde casi no se nota. Requiere la función "Foveated Rendering" de OpenXR (activa para Android).
+        // En el editor y en Windows no hay subsistema que lo soporte y no hace nada.
+        const float NivelFoveacion = 0.5f;
+        static void ActivarFoveacion()
+        {
+            var pantallas = new System.Collections.Generic.List<UnityEngine.XR.XRDisplaySubsystem>();
+            SubsystemManager.GetSubsystems(pantallas);
+            foreach (var pantalla in pantallas)
+            {
+                pantalla.foveatedRenderingFlags = UnityEngine.XR.XRDisplaySubsystem.FoveatedRenderingFlags.None;
+                pantalla.foveatedRenderingLevel = NivelFoveacion;
+            }
         }
 
         void OnDestroy()

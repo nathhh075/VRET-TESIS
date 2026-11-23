@@ -14,8 +14,8 @@ namespace VRET
     /// </summary>
     public class AvatarPaciente : MonoBehaviour
     {
-        // Más atrás de los ojos que en una persona real: así, al mirar hacia abajo, el pecho no tapa la vista.
-        const float CuelloAtras = 0.22f;
+        // Un poco más atrás de los ojos que en una persona real: así, al mirar hacia abajo, el pecho no tapa la vista.
+        const float CuelloAtras = 0.10f;
         const float DistanciaPaso = 0.17f, DuracionPaso = 0.3f, AlturaPaso = 0.07f;
 
         public struct Pose

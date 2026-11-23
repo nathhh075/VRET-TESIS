@@ -373,6 +373,29 @@ namespace VRET
             MostrarVista(Vista.Registro);
         }
 
+        /// <summary>El paciente tiene la sesión en curso: no se puede eliminar hasta finalizarla.</summary>
+        public bool TieneSesionActiva(Paciente paciente) =>
+            Sesion != null && Sesion.Activa && paciente != null &&
+            string.Equals(Sesion.CodigoPaciente, paciente.codigo, StringComparison.OrdinalIgnoreCase);
+
+        /// <summary>Elimina el paciente y sus CSV; avisa del resultado, también si algún CSV no se pudo borrar.</summary>
+        public void EliminarPaciente(Paciente paciente)
+        {
+            if (paciente == null || TieneSesionActiva(paciente)) return;
+            string codigo = paciente.codigo;
+            var fallidos = Pacientes.Eliminar(codigo, CarpetaSesiones);
+
+            // Si Registro aún muestra una sesión ya finalizada de este paciente, se suelta: "Guardar CSV" la volvería a crear.
+            if (Sesion != null && string.Equals(Sesion.CodigoPaciente, codigo, StringComparison.OrdinalIgnoreCase)) Sesion = null;
+            if (PacienteActual == paciente) PacienteActual = null;
+
+            if (fallidos.Count == 0)
+                Avisar(TipoAlerta.Exito, "Paciente eliminado", codigo + " y sus sesiones registradas se borraron.");
+            else
+                Avisar(TipoAlerta.Advertencia, "Paciente eliminado, pero quedaron archivos",
+                    "No se pudo borrar: " + string.Join(", ", fallidos) + ". Si están abiertos en otro programa, ciérrelos y bórrelos a mano desde la carpeta de sesiones.", 15f);
+        }
+
         /// <summary>Guarda el CSV de la sesión y avisa del resultado, también si no se pudo escribir.</summary>
         public void GuardarRegistro(string titulo, float segundos = 5f)
         {

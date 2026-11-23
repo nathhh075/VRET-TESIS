@@ -728,6 +728,8 @@
 .formulario__error { color: var(--coral-activo); font-size: 12px; margin-top: 8px; }
 .formulario__acciones { margin-top: 12px; }
 .formulario__acciones > * { margin-right: 8px; }
+.confirmacion { flex-shrink: 0; margin-bottom: 12px; }
+.confirmacion .formulario__acciones { margin-top: 0; }
 
 /* Registro */
 

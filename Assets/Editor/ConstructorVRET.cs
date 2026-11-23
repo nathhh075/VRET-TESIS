@@ -77,6 +77,13 @@ public static class ConstructorVRET
         Informar("Mobiliario", AmueblarEdificio());
     }
 
+    [MenuItem("VRET/7. Nubes en movimiento", priority = 106)]
+    static void MenuNubes()
+    {
+        if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        Informar("Nubes", MoverNubes());
+    }
+
     [MenuItem("VRET/Escenas del build/Visor (Android)", priority = 200)]
     static void MenuBuildVisor() => Informar("Escenas del build", FijarEscenasBuild(EscenaVisor));
 
@@ -297,8 +304,8 @@ public static class ConstructorVRET
         Bloque("Travesaño frontal", barandas, new Vector3(0f, 0.55f, 1.97f), new Vector3(4f, 0.03f, 0.03f), baranda);
         foreach (float x in new[] { -1.97f, 1.97f })
         {
-            Bloque("Pasamanos lateral", barandas, new Vector3(x, 1.05f, 1f), new Vector3(0.05f, 0.05f, 2f), baranda);
-            Bloque("Travesaño lateral", barandas, new Vector3(x, 0.55f, 1f), new Vector3(0.03f, 0.03f, 2f), baranda);
+            Bloque("Pasamanos lateral", barandas, BarandaLateralPosicion(x, 1.05f), BarandaLateralTamano(0.05f), baranda);
+            Bloque("Travesaño lateral", barandas, BarandaLateralPosicion(x, 0.55f), BarandaLateralTamano(0.03f), baranda);
         }
         foreach (float x in new[] { -1.97f, -1f, 0f, 1f, 1.97f })
             Bloque("Poste", barandas, new Vector3(x, 0.525f, 1.97f), new Vector3(0.04f, 1.05f, 0.04f), baranda);
@@ -331,6 +338,15 @@ public static class ConstructorVRET
             marco.localPosition = MarcoPosicion(lado);
             marco.localScale = MarcoTamano;
         }
+        // Las barandas laterales entraban en la fachada hasta su cara interior y se veían desde la habitación.
+        var barandas = planta.Find("Barandas");
+        if (barandas != null)
+            foreach (Transform t in barandas)
+                if (t.name == "Pasamanos lateral" || t.name == "Travesaño lateral")
+                {
+                    t.localPosition = BarandaLateralPosicion(t.localPosition.x, t.localPosition.y);
+                    t.localScale = BarandaLateralTamano(t.localScale.x);
+                }
         foreach (var anterior in new[] { "Mobiliario", "Luz del techo" })
         {
             var objeto = planta.Find(anterior);
@@ -338,11 +354,14 @@ public static class ConstructorVRET
         }
         Amueblar(planta);
         EditorSceneManager.SaveScene(escena);
-        return "Habitación del edificio amueblada (Mobiliario y luz de techo).";
+        return "Habitación del edificio amueblada (Mobiliario y luz de techo) y barandas laterales corregidas.";
     }
 
     static Vector3 MarcoPosicion(float lado) => new Vector3(lado * 0.615f, 1.1f, 0.05f);
     static readonly Vector3 MarcoTamano = new Vector3(0.09f, 2.2f, 0.14f);
+    // Barandas laterales del balcón: de la cara exterior de la fachada (z = 0,10) al borde (z = 2).
+    static Vector3 BarandaLateralPosicion(float x, float y) => new Vector3(x, y, 1.05f);
+    static Vector3 BarandaLateralTamano(float grosor) => new Vector3(grosor, grosor, 1.9f);
 
     /// <summary>
     /// Los muebles suben con la planta, así que no se hornean: los ilumina una luz de techo en tiempo
@@ -621,12 +640,50 @@ public static class ConstructorVRET
     // Textura de roca con estratos si el generador de modelos la creó; si no, la de piedra.
     static string TexturaRoca => File.Exists(CarpetaModelos + "/Texturas/RocaEstratos.png") ? "RocaEstratos" : "Piedra";
 
-    /// <summary>Nubes lejanas (Cielo.fbx) para la rueda y el acantilado. Fijas, pero sin hornear: están demasiado lejos.</summary>
+    /// <summary>Nubes lejanas (Cielo.fbx). Sin hornear y sin sombras; derivan con NubesEnMovimiento, así que no son estáticas.</summary>
     static void Cielo(Transform raiz)
     {
-        var cielo = Grupo("Cielo", raiz, Vector3.zero);
-        Pieza("Cielo", "Nubes", cielo, Vector3.zero, crearMateriales: true);
-        MarcarEstatico(cielo, horneado: false);
+        PrepararNubes(Grupo("Cielo", raiz, Vector3.zero), true);
+    }
+
+    /// <summary>Deja el grupo Cielo listo: con la pieza Nubes si falta, no estático, sin sombras y con NubesEnMovimiento.</summary>
+    static void PrepararNubes(Transform cielo, bool crearPieza)
+    {
+        if (crearPieza && cielo.Find("Nubes") == null)
+            Pieza("Cielo", "Nubes", cielo, Vector3.zero, crearMateriales: true);
+        foreach (Transform t in cielo.GetComponentsInChildren<Transform>(true))
+            GameObjectUtility.SetStaticEditorFlags(t.gameObject, 0);
+        foreach (var dibujo in cielo.GetComponentsInChildren<Renderer>(true))
+        {
+            dibujo.shadowCastingMode = ShadowCastingMode.Off;
+            dibujo.receiveShadows = false;
+        }
+        if (cielo.GetComponent<NubesEnMovimiento>() == null) cielo.gameObject.AddComponent<NubesEnMovimiento>();
+    }
+
+    /// <summary>
+    /// Hace que las nubes deriven en los cuatro entornos sin regenerarlos: quita lo estático al grupo Cielo,
+    /// le pone NubesEnMovimiento y, si el entorno no tenía nubes (Edificio, ZonaCalma), se las agrega
+    /// (a 110-170 m de altura, sobre la planta más alta del edificio, 40 m). No hornea; es idempotente.
+    /// </summary>
+    public static string MoverNubes()
+    {
+        foreach (var entorno in CatalogoEntornos.Todos)
+        {
+            Scene escena = EditorSceneManager.OpenScene(CatalogoEntornos.Ruta(entorno), OpenSceneMode.Single);
+            var cielo = BuscarPorNombre(escena, "Cielo");
+            bool nuevo = cielo == null;
+            if (nuevo)
+            {
+                var raiz = BuscarPorNombre(escena, "Entorno");
+                if (raiz == null) return "No se encontró el objeto Entorno en la escena " + entorno + ".";
+                cielo = Grupo("Cielo", raiz, Vector3.zero);
+            }
+            PrepararNubes(cielo, nuevo);
+            EditorSceneManager.MarkSceneDirty(escena);
+            EditorSceneManager.SaveScene(escena);
+        }
+        return "Nubes en movimiento en los cuatro entornos (las que faltaban se agregaron). No hace falta hornear.";
     }
 
     /// <summary>
