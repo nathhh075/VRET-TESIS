@@ -56,9 +56,14 @@ carga `Consola_Inicio` y comprueba el acordeón de tres tarjetas y las tres pest
 comprueba la vista réplica sin saltos. `Assets/Pruebas/PruebaDatosConsola.cs` comprueba los códigos de paciente,
 el CSV (observaciones con saltos de línea, archivo abierto en otro programa) y que un `pacientes.json` bloqueado no se pierda. `Assets/Pruebas/PruebaFelicitacion.cs` muestra la felicitación delante de la cámara y se apaga sola (con `VRET_CAPTURAS` guarda capturas). `Assets/Pruebas/PruebaAvatar.cs` comprueba el largo de los huesos del avatar, las manos en los mandos, los pies en el piso, los pasos al moverse y que el arnés lleve el cinturón a la cintura. Son 20 pruebas en total.
 
+### Prueba de desconexión y latencia (sección 3.4.2 de la tesis)
+
+- **Latencia**: cada vez que el paciente llega a una parada, la consola anota en el registro (tipo `Recorrido`) el tiempo de ida y vuelta del ping, por ejemplo `Llegó a Cima · ida y vuelta 34 ms`. Queda en el CSV.
+- **Desconexión**: con el visor conectado por USB, leer sus mensajes con `adb logcat -s Unity | grep VRET`. Al perder la consola aparecen dos líneas: `Pérdida de consola detectada X s después de la última recepción` y `Paciente detenido Y s después de la última recepción`. El criterio es X cercano a 1 s y Y menor de 2 s. Si el paciente ya estaba quieto, la segunda línea sale enseguida.
+
 ## Avatar del paciente
 
-El paciente ve su cuerpo en primera persona: torso, brazos, manos, piernas y pies, sin cabeza (la cámara es la cabeza). Lo dibuja `Scripts/Comun/AvatarPaciente.cs` con `Resources/Avatar/Avatar.fbx` y el material `AvatarBase`.
+El paciente ve su cuerpo en primera persona: torso, brazos, manos, piernas y pies, sin cabeza (la cámara es la cabeza). Lo dibuja `Scripts/Comun/AvatarPaciente.cs` con el personaje del equipo (`Resources/Avatar/Personaje.fbx`: ropa y manos de `PersonajeRig2.blend`, con su esqueleto de Mixamo; simplificado de unos 460.000 a unos 18.000 triángulos con `Resources/Avatar/Fuente~/exportar_personaje.py`) y el material `AvatarBase`, que toma el color de cada parte del FBX. Si el mando queda más lejos de lo que alcanza el brazo del personaje, el brazo se alarga hasta un 35 % para que la mano quede en el mando. Para regenerarlo: `blender --background --disable-autoexec PersonajeRig2.blend --python Assets/Resources/Avatar/Fuente~/exportar_personaje.py -- Assets/Resources/Avatar/Personaje.fbx vista.png 15000`.
 
 - **Brazos**: las manos siguen a los mandos cuando el mando está rastreado. Si no, los brazos cuelgan y se balancean al caminar.
 - **Piernas**: los pies se apoyan en el piso y dan un paso cuando el cuerpo se aleja más de 17 cm. En el edificio da pasos al recorrer la ruta. En la rueda y la tirolesa los pies se apoyan en el vehículo y no caminan. Colgado del cable, las piernas cuelgan y se mecen.

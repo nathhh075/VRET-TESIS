@@ -83,7 +83,7 @@ Assets/
 │     └─ Interfaz/                    Pantallas, controles, Consola.uss, tema y PanelSettings
 ├─ Modelos/                           RuedaFortuna.fbx, Tirolesa.fbx, ZonaCalma.fbx, Feria.fbx, Paisaje.fbx, Mobiliario.fbx, Cielo.fbx, Fondo.fbx y Fuente~/generar_modelos.py (Blender)
 │  └─ Texturas/                       Pasto, Follaje, Corteza, Piedra, Madera, AceroBlanco, AceroAmarillo, Hormigon, RocaEstratos, Lona (PNG repetibles)
-├─ Resources/Avatar/                  Avatar.fbx (2.820 triángulos, generado con generar_modelos.py) y AvatarBase.mat
+├─ Resources/Avatar/                  Personaje.fbx (personaje del equipo, unos 18.000 triángulos), AvatarBase.mat y Fuente~/exportar_personaje.py
 ├─ Resources/Ambiente/                Bucles WAV: Edificio, RuedaFortuna, Acantilado, ZonaCalma
 │  └─ Fuente~/generar_ambiente.py     Sintetiza los cuatro WAV
 ├─ Resources/Efectos/                 PoleaRodando, Tablas1 a Tablas3, RuedaMotor, RuedaCrujido, Felicitaciones (WAV)
@@ -292,8 +292,10 @@ sin tono, con golpes suaves de las juntas del aro cada 1,6 s aproximadamente (ir
 (ruido filtrado cuyo tono se desliza, sin senoides), dos chasquidos tenues y un fondo de viento.
 
 ### `AvatarPaciente.cs`
-Cuerpo del paciente en primera persona. Carga `Resources/Avatar/Avatar.fbx` (2.820 triángulos, sin cabeza: la
-cámara es la cabeza) con el material `AvatarBase` (camisa azul, pantalón oscuro, zapatos). Corre en el visor y
+Cuerpo del paciente en primera persona. Carga el personaje del equipo (`Resources/Avatar/Personaje.fbx`: ropa y manos de `PersonajeRig2.blend`, con su esqueleto de Mixamo; simplificado de unos 460.000 a unos 18.000 triángulos con `Resources/Avatar/Fuente~/exportar_personaje.py`).
+Mueve los huesos del esqueleto (no usa animaciones): mide al cargar el largo de cada hueso, la altura de los ojos y
+la del tobillo, oculta la cabeza escalando su hueso y tiñe el material `AvatarBase` con el color de cada parte del FBX.
+Si el mando queda fuera del alcance del brazo, alarga el brazo hasta un 35 % y la mano conserva su tamaño. Corre en el visor y
 en la réplica de la consola.
 
 - **Brazos**: cinemática inversa de dos huesos. Las manos siguen a `LeftHandAnchor` y `RightHandAnchor` del

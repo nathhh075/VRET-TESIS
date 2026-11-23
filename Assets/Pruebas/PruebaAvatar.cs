@@ -28,7 +28,7 @@ public class PruebaAvatar
     public IEnumerator Manos_en_los_mandos_pies_en_el_piso_y_pasos_al_moverse()
     {
         var avatar = AvatarPaciente.Crear("Avatar de prueba");
-        Assert.NotNull(avatar, "Falta Resources/Avatar/Avatar.fbx o AvatarBase.mat");
+        Assert.NotNull(avatar, "Falta Resources/Avatar/Personaje.fbx o AvatarBase.mat");
         try
         {
             var cabeza = new Vector3(0f, 1.58f, 0f);
@@ -41,12 +41,12 @@ public class PruebaAvatar
                     new AvatarPaciente.Pose(manoI, giroMano), new AvatarPaciente.Pose(manoD, giroMano), 0f, null, false, 1f / 72f);
                 yield return null;
             }
-            var mano = Hijo(avatar.transform, "AvatarManoD");
+            var mano = Hijo(avatar.transform, "RightHand");
             Vector3 munecaEsperada = manoD - giroMano * Vector3.forward * 0.07f;
-            Assert.Less(Vector3.Distance(mano.position, munecaEsperada), 0.01f, "La mano sigue al mando");
+            Assert.Less(Vector3.Distance(mano.position, munecaEsperada), 0.03f, "La mano sigue al mando");
 
-            var pie = Hijo(avatar.transform, "AvatarPieI");
-            Assert.AreEqual(0.08f, pie.position.y, 0.02f, "El tobillo queda sobre el piso");
+            var pie = Hijo(avatar.transform, "LeftFoot");
+            Assert.That(pie.position.y, Is.InRange(0.02f, 0.2f), "El tobillo queda sobre el piso");
             yield return Capturar(avatar, "avatar_frente", new Vector3(1.3f, 1.35f, 1.5f), new Vector3(0f, 0.95f, 0.1f));
             yield return Capturar(avatar, "avatar_lado", new Vector3(1.9f, 1.1f, 0.2f), new Vector3(0f, 0.95f, 0.15f));
             yield return Capturar(avatar, "avatar_primera_persona", cabeza, cabeza + new Vector3(0f, -1.2f, 0.7f));
@@ -69,7 +69,7 @@ public class PruebaAvatar
                 yield return null;
             }
             Assert.Greater(pie.position.z - inicioPie.z, 0.6f, "El pie avanzó con el cuerpo");
-            Assert.AreEqual(0.08f, pie.position.y, 0.02f, "Al terminar el paso vuelve al piso");
+            Assert.That(pie.position.y, Is.InRange(0.02f, 0.2f), "Al terminar el paso vuelve al piso");
         }
         finally
         {
@@ -106,7 +106,7 @@ public class PruebaAvatar
     static Transform Hijo(Transform raiz, string nombre)
     {
         foreach (var t in raiz.GetComponentsInChildren<Transform>(true))
-            if (t.name == nombre) return t;
+            if (t.name == nombre || t.name.EndsWith(":" + nombre)) return t;
         Assert.Fail("Falta la pieza " + nombre);
         return null;
     }

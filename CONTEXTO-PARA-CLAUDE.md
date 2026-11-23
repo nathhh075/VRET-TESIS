@@ -1,6 +1,6 @@
 # Contexto para retomar el trabajo (VRET-TESIS)
 
-Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resume el proyecto, las decisiones tomadas, cómo se trabaja, el estado al 21/11/2026 y lo pendiente. Lo que ya está en `DOCUMENTACION-CONSOLA-Y-VISOR.md`, `COMO-USAR-CONSOLA.md` y `NOTAS-PARA-LA-TESIS.md` se nombra pero no se repite.
+Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resume el proyecto, las decisiones tomadas, cómo se trabaja, el estado al 22/11/2026 y lo pendiente. Lo que ya está en `DOCUMENTACION-CONSOLA-Y-VISOR.md`, `COMO-USAR-CONSOLA.md` y `NOTAS-PARA-LA-TESIS.md` se nombra pero no se repite.
 
 ## 1. El proyecto
 
@@ -15,22 +15,22 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
 - **Escenas**: `Assets/Escenas/Visor_Inicio.unity` (Camera Rig, `ServidorVisor`, `SesionVisor`, `RecorridoPaciente`) y `Consola_Inicio.unity` (UI Toolkit, `ConsolaOperador`, `ClienteConsola`, `CamaraReplica`). Los entornos se cargan aditivos desde `Assets/Escenas/Entornos/`: `Edificio`, `RuedaFortuna`, `Acantilado` y `ZonaCalma` (inicio de la sesión y destino de la pausa de emergencia).
 - **Red**: una conexión TCP (puerto 47800), un objeto JSON por línea. UDP (puerto 47801) solo para el anuncio del visor, una vez por segundo. La consola envía un ping cada 0,25 s desde un hilo propio, que además es la señal de presencia. El visor envía `EstadoVisor` 20 veces por segundo, con su reloj (`tiempo`), la pose, los parámetros, el recorrido, el contador de felicitaciones, los FPS, la posición, la rotación y si se ve cada mano, y la altura del piso.
 - **Pérdida de enlace**: si el visor pasa 1 s sin recibir nada, frena al paciente en 0,8 s como máximo y conserva entorno, parámetros y destino.
-- **Vista réplica**: la consola carga el mismo entorno y dibuja una cámara con la pose recibida, sin video. `InterpoladorEstado` la presenta con 0,1 s de retraso, interpolando cabeza, altura y distancia (en la rueda, por el lado corto de la vuelta).
+- **Vista réplica**: la consola carga el mismo entorno y dibuja una cámara con la pose recibida, sin video. `InterpoladorEstado` la presenta con 0,1 s de retraso, interpolando cabeza, manos, altura del piso, altura y distancia (en la rueda, por el lado corto de la vuelta).
 - **Recorrido**: `RecorridoPaciente` mueve al paciente por la spline del entorno (`RutaEntorno`) y nunca lo gira con la ruta. `ParametrosEntorno` aplica altura, barandas y transparencia en el visor y en la réplica.
-- **Avatar del paciente**: `Scripts/Comun/AvatarPaciente.cs` dibuja un cuerpo en primera persona sin cabeza (brazos con cinemática inversa de dos huesos que siguen a los mandos si están rastreados; piernas con pasos; no proyecta sombras). Corre en el visor y en la réplica de la consola, que recibe las manos y la altura del piso en `EstadoVisor` y las interpola con la cabeza. Con un visor anterior (sin manos) los brazos cuelgan. En la tirolesa el arnés sigue la cintura del avatar (`PoleaTirolesa.SeguirCuerpo`).
+- **Avatar del paciente**: `Scripts/Comun/AvatarPaciente.cs` dibuja en primera persona, sin cabeza, el personaje del equipo (`Resources/Avatar/Personaje.fbx`: ropa y manos de `PersonajeRig2.blend`, con su esqueleto de Mixamo; simplificado de unos 460.000 a unos 18.000 triángulos con `Resources/Avatar/Fuente~/exportar_personaje.py`). Mueve sus huesos (brazos con cinemática inversa de dos huesos que siguen a los mandos si están rastreados; piernas con pasos; no proyecta sombras). Corre en el visor y en la réplica de la consola, que recibe las manos y la altura del piso en `EstadoVisor` y las interpola con la cabeza. Con un visor anterior (sin manos) los brazos cuelgan. En la tirolesa el arnés sigue la cintura del avatar (`PoleaTirolesa.SeguirCuerpo`).
 - **Rueda**: la altura es el punto del giro donde se detiene la cabina (`alturaPorRecorrido`, de 1 a 41 m). Eje a 23,5 m, radio 20 m, 16 cabinas. El rotor gira con la cabina del paciente y las cabinas cuelgan niveladas.
-- **Tirolesa**: el cable tiene caída y flecha (fórmula `AlturaCable`, repetida en `generar_modelos.py` y en `ConstructorVRET.cs`). `PoleaTirolesa` hace girar las ruedas, balancea el arnés (la cámara no) y produce los sonidos de la polea y las tablas.
+- **Tirolesa**: el cable tiene caída y flecha (fórmula `AlturaCable`, repetida en `generar_modelos.py` y en `ConstructorVRET.cs`). `PoleaTirolesa` hace girar las ruedas y produce los sonidos de la polea y las tablas. El arnés sigue la cintura del avatar (`SeguirCuerpo`, las cintas se estiran o acortan); sin avatar se balancea como un péndulo.
 - **Datos (consola)**: pacientes en `pacientes.json` (código y edad), sesiones en CSV `<código>_<aaaa-MM-dd_HH-mm-ss>.csv` con separador `;`. Tipos de evento: Sesión, Entorno, Ajuste, Recorrido, SUDS, Emergencia, Conexión, Refuerzo y Observación.
 - **Jerarquía**: 7 peldaños en `JerarquiaExposicion.cs` (edificio 6, 12, 12 sin barandas y 24 m con piso de vidrio; rueda 15 y 30 m; acantilado 40 m).
 
 ## 3. Arte y audio
 
-- Modelos de la rueda, la tirolesa, la zona de calma y, nuevos al 21/11, `Feria.fbx` (rueda), `Paisaje.fbx` (acantilado), `Mobiliario.fbx` (habitación del edificio) y `Cielo.fbx` (nubes), `Fondo.fbx` (panorama lejano y `Bosque` de la rueda) y `Assets/Resources/Avatar/Avatar.fbx` (avatar, con `AvatarBase.mat`): `Assets/Modelos/Fuente~/generar_modelos.py` (Blender 5.3, sin interfaz) exporta FBX en metros y texturas repetibles de 512 px en `Assets/Modelos/Texturas`. `ConstructorVRET` copia las piezas por nombre (`Pieza`) y les asigna los materiales del proyecto que se llaman igual.
+- Modelos de la rueda, la tirolesa, la zona de calma y, nuevos al 21/11, `Feria.fbx` (rueda), `Paisaje.fbx` (acantilado), `Mobiliario.fbx` (habitación del edificio) y `Cielo.fbx` (nubes), `Fondo.fbx` (panorama lejano y `Bosque` de la rueda) `Assets/Modelos/Fuente~/generar_modelos.py` (Blender 5.3, sin interfaz) exporta FBX en metros y texturas repetibles de 512 px en `Assets/Modelos/Texturas`. `ConstructorVRET` copia las piezas por nombre (`Pieza`) y les asigna los materiales del proyecto que se llaman igual.
 - Materiales compartidos con el edificio, que no hay que modificar: `Baranda` y `Piso de madera`. Para la rueda y la tirolesa se crearon `Acero`, `Bombilla` y se usa `Madera`.
-- Edificio: lo trabaja Nathalia. Tiene su propio pipeline (`Ciudad.fbx`, modelos Meshy en `Assets/Modelos/MODELOS EDIFICIOS`, menú "VRET → 5. Colocar ciudad"). **No tocar la ciudad ni sus modelos.** Excepción pedida por el autor el 21/11: la habitación inicial amueblada (`Mobiliario.fbx`, "Luz del techo" en tiempo real, menú "VRET → 6. Amueblar la habitación del edificio"). La escena no se regeneró.
+- Edificio: lo trabaja Nathalia. Tiene su propio pipeline (`Ciudad.fbx`, modelos en `Assets/Modelos/MODELOS EDIFICIOS`, menú "VRET → 5. Colocar ciudad"). **No tocar la ciudad ni sus modelos.** Excepción pedida por el autor el 21/11: la habitación inicial amueblada (`Mobiliario.fbx`, "Luz del techo" en tiempo real, menú "VRET → 6. Amueblar la habitación del edificio"). La escena no se regeneró.
 - El FBX de Blender no trae el color de los materiales: los sin textura de los modelos nuevos toman el color de `ColoresModelosNuevos` en `ConstructorVRET` (debe coincidir con `COLORES` en `generar_modelos.py`).
 - Los objetos fijos lejanos (montañas, nubes, pasto lejano) usan `MarcarEstatico(grupo, horneado: false)`: sin mapa de luz.
-- Sonidos sintéticos: ambiente por entorno en `Assets/Resources/Ambiente` (`generar_ambiente.py`) y efectos en `Assets/Resources/Efectos` (`generar_efectos.py`: PoleaRodando, Tablas1 a 3, Felicitaciones). Se generan con el Python de Blender. Nunca se han escuchado para validarlos. Incluyen `SonidoRueda` (Scripts/Comun, rodadura lejana y crujidos de la rueda, rehechos el 21/11 porque sonaban irreales; solo en el visor) y las tablas rehechas sin tono. La guía de sonidos (dónde están y cómo cambiarlos) está en `COMO-USAR-CONSOLA.md`.
+- Sonidos sintéticos: ambiente por entorno en `Assets/Resources/Ambiente` (`generar_ambiente.py`) y efectos en `Assets/Resources/Efectos` (`generar_efectos.py`: PoleaRodando, Tablas1 a 3, Felicitaciones, RuedaMotor, RuedaCrujido). Se generan con el Python de Blender. Nunca se han escuchado para validarlos. Incluyen `SonidoRueda` (Scripts/Comun, rodadura lejana y crujidos de la rueda, rehechos el 21/11 porque sonaban irreales; solo en el visor) y las tablas rehechas sin tono. La guía de sonidos (dónde están y cómo cambiarlos) está en `COMO-USAR-CONSOLA.md`.
 - Iluminación: mixta. Lo estático está horneado (modo sustractivo); lo que sube, gira o viaja con el paciente es luz en tiempo real.
 
 ## 4. Consola (interfaz)
@@ -41,6 +41,7 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
 - Observaciones: durante la sesión, campo de texto y botón Anotar; cada nota es un evento `Observación` con su tiempo (ya no hay campo al final de la sesión).
 - Menú: Sesión, Pacientes, Registro y Cerrar aplicación (si hay sesión, la guarda).
 - Ventanas angostas (menos de 1250 px lógicos): clase `consola--estrecha`.
+- Barra superior: "Elegir paciente" y "Sesión de prueba" separados 12 px (22/11).
 
 ## 5. Cómo se trabaja aquí
 
@@ -84,6 +85,8 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
 - `WaitForEndOfFrame` nunca llega en modo batch: una prueba que lo use se cuelga.
 - Unity importa un FBX de una sola malla con la malla en la raíz, no como hija.
 - El FBX de Blender no trae colores de material.
+- USS: con la misma especificidad gana la regla que va más abajo en `Consola.uss`. `.consola .boton { margin: 0 }` anulaba los márgenes de la barra superior; hubo que nombrar `.boton` en el selector.
+- Las pruebas PlayMode dentro del editor abierto (`unity command test run --async-tests`) se colgaron con la escena vacía: correrlas en batch con el editor cerrado.
 
 ## 6. Estado al 21/11/2026
 
@@ -97,6 +100,11 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
   - Documentación actualizada.
   - Cambios del 21/11, también sin commit: `Feria.fbx`, `Paisaje.fbx`, `Mobiliario.fbx`, `Cielo.fbx`, texturas RocaEstratos y Lona, `SonidoRueda`, sonidos de la rueda y de las tablas, felicitación rediseñada, `PruebaFelicitacion`, menú 6, y las escenas RuedaFortuna y Acantilado regeneradas y horneadas de nuevo (Edificio sin regenerar). Ver `NOTAS-PARA-LA-TESIS.md`, Parte 10.
   - Después, el mismo día: avatar del paciente (`AvatarPaciente.cs`, `Avatar.fbx`, `AvatarBase.mat`, `PruebaAvatar`), fondo y parque de árboles de la rueda (`Fondo.fbx`, `ParqueArboles` en `Feria.fbx`), sonido de la rueda rehecho, y corrección de los marcos de la puerta del edificio (menú 6). Escena RuedaFortuna regenerada y horneada otra vez. Ver Parte 11.
+  - Al final: el arnés de la tirolesa sigue la cintura del avatar (prueba en `PruebaAvatar`) y los botones de la barra superior quedaron separados. 20 pruebas, todas pasan.
+  - El protocolo cambió (manos y piso en `EstadoVisor`): hay que recompilar el visor y la consola juntos.
+- En la raíz hay carpetas sin seguimiento que no creó el asistente: `CONSOLA/` (parece un build de la consola) y `.idea/` (del editor). `DevAgentSettings.asset` y `UniversalRenderPipelineGlobalSettings.asset` los modificó el editor del usuario.
+- 23/11: el avatar pasó a ser el personaje del equipo (`Personaje.fbx`, exportado de `Documentos\Ing Multimedia - USB\...\Animacion Personaje\PersonajeRig2.blend` con `Resources/Avatar/Fuente~/exportar_personaje.py`, que abre el .blend con `--disable-autoexec`); se retiró el avatar geométrico de `generar_modelos.py`. La armadura está oculta en el .blend: el script la muestra antes de exportar o el FBX sale sin esqueleto. 20 pruebas, todas pasan.
+- 23/11: tesis corregida en `Descargas\VRET - Tesis (corregida).docx` y `... (corregida, cambios resaltados).docx`, a partir de `Descargas\VRET - Tesis.docx` (69 correcciones sin decisión del autor y referencias renumeradas). Lo hecho y lo pendiente está en `REVISION-TESIS.md`. El capítulo 4 queda para después.
 - Documentos de la tesis fuera del repositorio: ver `NOTAS-PARA-LA-TESIS.md`, Parte 8 (Word corregido, versión con cambios resaltados, figuras 3.2 a 3.5 en `Descargas\Figuras tesis VRET`).
 - `NOTAS-PARA-LA-TESIS.md`:
   - Parte 1: UDP y TCP.
@@ -110,6 +118,7 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
   - Parte 9: hallazgos de la revisión de código del 16/11.
   - Parte 10: entornos ampliados, sonidos y felicitación.
   - Parte 11: avatar, fondo de la rueda, sonido de la rueda y marco de la puerta.
+- `REVISION-TESIS.md`: revisión completa de la tesis (PDF del 23/11) contra el proyecto, con lo ya aplicado al Word.
 
 ## 7. Entrevista al psicólogo (19/11/2026)
 
@@ -120,10 +129,8 @@ Documento para pegar o adjuntar al inicio de una sesión nueva con Claude. Resum
 
 ## 8. Pendientes
 
-- Probar en el Meta Quest 2: 72 FPS con los modelos nuevos, cuadros atrasados, latencia orden-efecto, felicitación y balanceo del arnés, y la vista réplica por Wi-Fi real.
-- Probar en el Quest 2 el rendimiento con los modelos nuevos (feria, paisaje, nubes, mobiliario; 72 FPS) y el costo de la luz de techo en tiempo real.
-- Probar en el Quest 2 el rendimiento con el avatar y el fondo de la rueda (unos 51.700 triángulos en la rueda; el avatar suma 2.820 en todos los entornos).
-- Ver el avatar en el visor real: solo se vio en capturas y en el simulador no se probó. El largo de brazos y piernas se ajusta solo por la altura: con otras proporciones, la mano puede verse separada del mando.
+- Probar en el Meta Quest 2: 72 FPS con todo lo nuevo (feria, paisaje, nubes, fondo, mobiliario; unos 51.700 triángulos en la rueda; el avatar suma unos 18.000 en todos los entornos), el costo de la luz de techo en tiempo real, cuadros atrasados, latencia orden-efecto y la vista réplica por Wi-Fi real.
+- Ver el avatar y el arnés en el simulador y en el visor real con el paciente moviéndose (solo se verificaron en capturas y pruebas). El largo de brazos y piernas se ajusta solo por la altura: con otras proporciones, la mano puede verse separada del mando.
 - Escuchar y ajustar los sonidos (ambiente y efectos, incluidos los nuevos de la rueda y las tablas). La felicitación nueva solo se vio en captura, no en el visor.
 - Validar las descripciones de la escala SUDs con la asesora clínica.
 - Decisiones del autor para la tesis:

@@ -440,7 +440,8 @@ namespace VRET
             if (estado.ultimaParada != ultimaParadaVista)
             {
                 if (estado.ultimaParada >= 0 && Cargador.Ruta != null && mismoEntorno)
-                    Anotar(RegistroSesion.TipoRecorrido, "Llegó a " + Cargador.Ruta.NombreParada(estado.ultimaParada));
+                    Anotar(RegistroSesion.TipoRecorrido, "Llegó a " + Cargador.Ruta.NombreParada(estado.ultimaParada)
+                        + (Cliente.LatenciaMs >= 0f ? " · ida y vuelta " + Mathf.RoundToInt(Cliente.LatenciaMs) + " ms" : ""));
                 ultimaParadaVista = estado.ultimaParada;
             }
             if (felicitacionesVistas >= 0 && estado.felicitaciones > felicitacionesVistas)

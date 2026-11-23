@@ -1085,7 +1085,7 @@ Marco de la puerta del edificio (parpadeaba al moverse):
 
 Avatar del paciente (cuerpo en primera persona):
 
-- `Scripts/Comun/AvatarPaciente.cs`, `Assets/Resources/Avatar/Avatar.fbx` (2.820 triángulos, generado con `generar_modelos.py`) y `AvatarBase.mat`. Cuerpo estilizado sin cabeza (la cámara es la cabeza): torso, cadera, brazos, manos, piernas y pies. Camisa azul, pantalón oscuro, zapatos.
+- `Scripts/Comun/AvatarPaciente.cs` y `AvatarBase.mat`. Desde el 23/11 el cuerpo es el personaje del equipo (`Resources/Avatar/Personaje.fbx`: ropa y manos de `PersonajeRig2.blend`, con su esqueleto de Mixamo; simplificado de unos 460.000 a unos 18.000 triángulos con `Resources/Avatar/Fuente~/exportar_personaje.py`), sin cabeza (la cámara es la cabeza). Antes era un cuerpo geométrico generado por script (2.820 triángulos), que se retiró.
 - Brazos: cinemática inversa de dos huesos. Las manos siguen a los mandos (`LeftHandAnchor` y `RightHandAnchor` del Camera Rig) cuando el mando está rastreado (`OVRInput.GetControllerPositionTracked`). Si no, los brazos cuelgan y se balancean al caminar.
 - Torso: cuelga del cuello, 15 cm detrás y 11 cm debajo de los ojos. Está más atrás que en una persona real para que, al mirar hacia abajo, el pecho no tape la vista. El cuerpo gira con la cabeza cuando esta se aparta más de 35°.
 - Piernas: los pies se apoyan en el piso y dan un paso (0,3 s, arco de 7 cm) cuando el cuerpo se aleja más de 17 cm. En el edificio, donde el paciente camina, da pasos al recorrer la ruta. En la rueda y la tirolesa los pies se apoyan en el vehículo y no caminan cuando este se mueve. Colgado del cable de la tirolesa, las piernas cuelgan y se mecen.
@@ -1105,7 +1105,7 @@ Avatar del paciente (cuerpo en primera persona):
 
 - Tabla 3.15, fila E2: añadir un fondo con colinas, bosques y pueblos lejanos, y el parque de árboles.
 - Audio (P2-23 y Parte 10): reemplazar la descripción del sonido de la rueda. Ahora son una rodadura lejana del motor de la base (ruido grave, sin tono, con golpes suaves de las juntas) y los crujidos lentos de la cabina meciéndose (ruido filtrado, sin senoides). Siguen siendo sintéticos.
-- Triángulos (P2-26 y P2-07): rueda, unos 51.700. El avatar suma 2.820 en todos los entornos.
+- Triángulos (P2-26 y P2-07): rueda, unos 51.700. El avatar suma unos 18.000 en todos los entornos (personaje del equipo).
 - Marco de la puerta: es la corrección de un defecto visual. No requiere cambio en la tesis.
 
 ### Lo que no está verificado de estos cambios

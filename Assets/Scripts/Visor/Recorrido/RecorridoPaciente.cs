@@ -47,6 +47,8 @@ public class RecorridoPaciente : MonoBehaviour
     public float DistanciaMetros => cerrada ? Mathf.Repeat(distancia, longitud) : distancia;
     public float LongitudMetros => longitud;
     public bool Avanzando => avanzando;
+    /// <summary>Velocidad actual en m/s, con signo. 0 = detenido.</summary>
+    public float Velocidad => velocidad;
     /// <summary>Hay un destino que Reanudar() puede retomar (es decir, está en pausa).</summary>
     public bool TieneDestinoPendiente => destinoPendiente;
     /// <summary>Parada hacia la que viaja, o -1.</summary>

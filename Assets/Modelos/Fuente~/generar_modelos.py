@@ -38,8 +38,8 @@ COLORES = {
     "Pintura rosa": "EF8FB0", "Tela": "7E9CC0", "Tela verde": "7BA383", "Alfombra": "B5655A",
     "Madera oscura": "7B5B43", "Nube": "F8FAFF", "Pantalla": "1E2430", "Ceramica": "D98E6B",
     "Roca montana": "8C8F94",
-    # Avatar y panorama lejano
-    "Piel": "D9A685", "Camisa": "5E7FA3", "Pantalon": "3B4656", "Zapatos": "2B2F36", "Panorama": "9FB2C2",
+    # Panorama lejano
+    "Panorama": "9FB2C2",
 }
 bpy.ops.wm.read_factory_settings(use_empty=True)
 MATERIALES = {}
@@ -1083,82 +1083,6 @@ def mobiliario():
     return p.objeto()
 
 
-# ---------------------------------------------------------------- Avatar del paciente
-
-def elipsoide(p, c, r, mat, sub=2, ymin=None):
-    """Elipsoide liso (sub 2 = 80 triángulos, sub 3 = 320). 'ymin' aplana el fondo (suela)."""
-    base = bmesh.new()   # esfera unitaria aparte: así se copian solo sus vértices y caras
-    bmesh.ops.create_icosphere(base, subdivisions=sub, radius=1.0)
-    nuevos = []
-    for v in base.verts:
-        q = Vector((c[0] + v.co.x * r[0], c[1] + v.co.y * r[1], c[2] + v.co.z * r[2]))
-        if ymin is not None:
-            q.y = max(q.y, ymin)
-        v.index = len(nuevos)
-        nuevos.append(p.bm.verts.new(q))
-    for cara in base.faces:
-        p.bm.faces.new([nuevos[v.index] for v in cara.verts])
-    base.free()
-    p._marcar(nuevos, mat, True)
-
-
-def faja(p, y0, y1, rx, rz, mat, lados=12):
-    """Cilindro vertical de sección elíptica (cinturón, cuello de la camisa)."""
-    res = bmesh.ops.create_cone(p.bm, cap_ends=True, segments=lados, radius1=rx, radius2=rx, depth=1.0)
-    for v in res["verts"]:
-        v.co = Vector((v.co.x, y0 + (v.co.z + 0.5) * (y1 - y0), v.co.y * rz / rx))
-    p._marcar(res["verts"], mat, False)
-
-
-def avatar():
-    """Cuerpo sin cabeza (la cámara es la cabeza), 1,70 m, pies en y = 0, de frente a +Z, brazos colgando.
-    Cada pieza tiene su origen en la articulación proximal. Izquierda = -X (sufijo I), derecha = +X (D).
-    Los extremos distales llevan una bola que tapa la unión con el segmento siguiente al flexionar."""
-    cadera, torso = Pieza("AvatarCadera"), Pieza("AvatarTorso")
-    elipsoide(cadera, (0, 0.99, 0), (0.165, 0.13, 0.115), "Pantalon", 2)
-    faja(cadera, 1.0, 1.05, 0.168, 0.12, "Zapatos")
-    for s in (-1, 1):
-        elipsoide(cadera, (s * 0.10, 0.92, 0), (0.09, 0.09, 0.09), "Pantalon", 2)
-    elipsoide(torso, (0, 1.29, 0), (0.17, 0.20, 0.115), "Camisa", 3)
-    elipsoide(torso, (0, 1.12, 0), (0.15, 0.15, 0.105), "Camisa", 2)
-    elipsoide(torso, (0, 1.41, 0), (0.21, 0.065, 0.09), "Camisa", 2)
-    for s in (-1, 1):
-        elipsoide(torso, (s * 0.19, 1.42, 0), (0.062, 0.062, 0.062), "Camisa", 2)
-    faja(torso, 1.465, 1.495, 0.06, 0.06, "Camisa", 10)
-    torso.tubo((0, 1.44, 0), (0, 1.54, 0), 0.045, "Piel", 8)
-    piezas = [cadera.objeto(pivote=(0, 0.95, 0)), torso.objeto(pivote=(0, 1.0, 0))]
-
-    for s, lado in ((-1, "I"), (1, "D")):
-        x = s * 0.19
-        brazo, antebrazo, mano = Pieza("AvatarBrazo" + lado), Pieza("AvatarAntebrazo" + lado), Pieza("AvatarMano" + lado)
-        brazo.tubo((x, 1.42, 0), (x, 1.13, 0), 0.052, "Camisa", 12, False, 0.043)
-        elipsoide(brazo, (x, 1.13, 0), (0.046,) * 3, "Camisa", 2)
-        antebrazo.tubo((x, 1.13, 0), (x, 0.88, 0), 0.042, "Camisa", 12, True, 0.034)
-        elipsoide(mano, (x, 0.88, 0), (0.03,) * 3, "Piel", 2)
-        elipsoide(mano, (x, 0.79, 0), (0.022, 0.09, 0.045), "Piel", 2)       # palma, hacia el cuerpo
-        elipsoide(mano, (x, 0.82, 0.05), (0.017, 0.035, 0.02), "Piel", 2)    # pulgar hacia +Z
-        piezas += [brazo.objeto(pivote=(x, 1.42, 0)), antebrazo.objeto(pivote=(x, 1.13, 0)),
-                   mano.objeto(pivote=(x, 0.88, 0))]
-
-    for s, lado in ((-1, "I"), (1, "D")):
-        x = s * 0.10
-        muslo, pierna, pie = Pieza("AvatarMuslo" + lado), Pieza("AvatarPierna" + lado), Pieza("AvatarPie" + lado)
-        muslo.tubo((x, 0.92, 0), (x, 0.49, 0), 0.085, "Pantalon", 12, False, 0.066)
-        elipsoide(muslo, (x, 0.49, 0), (0.067,) * 3, "Pantalon", 2)
-        pierna.tubo((x, 0.49, 0), (x, 0.08, 0), 0.062, "Pantalon", 12, False, 0.046)
-        elipsoide(pierna, (x, 0.08, 0), (0.047,) * 3, "Pantalon", 2)
-        elipsoide(pie, (x, 0.055, 0.08), (0.052, 0.055, 0.13), "Zapatos", 3, ymin=0.0)
-        piezas += [muslo.objeto(pivote=(x, 0.92, 0)), pierna.objeto(pivote=(x, 0.49, 0)),
-                   pie.objeto(pivote=(x, 0.08, 0))]
-    return piezas
-
-
-# ---------------------------------------------------------------- Panorama y bosque lejanos
-
-PANO_R, PANO_COLS, PANO_Y0 = 420.0, 720, -2.0
-_PERFIL = {}
-
-
 def perfil_panorama():
     """Silueta del aro: alturas de borde izquierdo/derecho de cada columna, tipo y id (para pintar la textura).
     Tipos: 0 loma o campo, 1 bosque, 2 pared, 3 pared con techo (sobre 'techo'), 4 tanque de agua."""
@@ -1412,9 +1336,8 @@ piezas_feria = [feria_carrusel(), feria_atracciones(), feria_puestos(), farol(),
 piezas_cielo = [cielo()]
 piezas_paisaje = [valle_arboles(), valle_detalles(), montanas(), cumbre_detalles()]
 piezas_mobiliario = [mobiliario()]
-piezas_avatar = avatar()
 piezas_fondo = [panorama(), bosque()]
-for ob in piezas_feria + piezas_cielo + piezas_paisaje + piezas_mobiliario + piezas_avatar + piezas_fondo:
+for ob in piezas_feria + piezas_cielo + piezas_paisaje + piezas_mobiliario + piezas_fondo:
     ob.hide_render = True   # las vistas de arriba no deben verlas
 os.makedirs(CARPETA_FBX, exist_ok=True)
 texturas(os.path.join(CARPETA_FBX, "Texturas"))
@@ -1426,9 +1349,6 @@ exportar("Cielo", piezas_cielo)
 exportar("Paisaje", piezas_paisaje)
 exportar("Mobiliario", piezas_mobiliario)
 exportar("Fondo", piezas_fondo)
-CARPETA_AVATAR = os.path.normpath(os.path.join(CARPETA_FBX, "..", "Resources", "Avatar"))
-os.makedirs(CARPETA_AVATAR, exist_ok=True)
-exportar("Avatar", piezas_avatar, CARPETA_AVATAR)
 
 if CARPETA_VISTAS:
     os.makedirs(CARPETA_VISTAS, exist_ok=True)
@@ -1540,24 +1460,7 @@ if CARPETA_VISTAS:
     vista("mobiliario_der", (-3.5, 2.4, 0.3), (3, 0.7, -3.5), 22)
     vista("mobiliario_arriba", (0, 9, -2.5), (0, 0, -3), 30)
 
-    # ---- Avatar (de pie y con una pose de prueba) y fondo lejano
-    piezas_avatar_sin_pose = {ob.name: ob for ob in piezas_avatar}
-    solo(piezas_avatar, suelo(0, 0, 4, 4))
-    vista("avatar_frente", (0, 0.9, 3.6), (0, 0.85, 0), 35)
-    vista("avatar_lado", (3.6, 0.9, 0), (0, 0.85, 0), 35)
-    vista("avatar_3_4", (2.2, 1.3, 2.6), (0, 0.8, 0), 35)
-    bpy.context.view_layer.update()
-    av = piezas_avatar_sin_pose
-    for hijo, padre in (("AvatarAntebrazoD", "AvatarBrazoD"), ("AvatarManoD", "AvatarAntebrazoD"),
-                        ("AvatarPiernaI", "AvatarMusloI"), ("AvatarPieI", "AvatarPiernaI")):
-        av[hijo].parent = av[padre]
-        av[hijo].matrix_parent_inverse = av[padre].matrix_world.inverted()
-    av["AvatarBrazoD"].rotation_euler.x = math.radians(-50)
-    av["AvatarAntebrazoD"].rotation_euler.x = math.radians(-80)
-    av["AvatarMusloI"].rotation_euler.x = math.radians(-50)
-    av["AvatarPiernaI"].rotation_euler.x = math.radians(70)
-    vista("avatar_pose", (-2.4, 1.3, 2.4), (0, 0.8, 0), 35)
-
+    # ---- Fondo lejano
     def con_textura(mat, imagen):
         mat.use_nodes = True
         t = mat.node_tree.nodes.new("ShaderNodeTexImage")

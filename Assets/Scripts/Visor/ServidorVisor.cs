@@ -41,6 +41,8 @@ namespace VRET
         /// con los pings esperando en la cola, no se confunde con el silencio de la consola.
         /// </summary>
         public bool ConsolaConectada { get; private set; }
+        /// <summary>Time.unscaledTime del último mensaje recibido de la consola.</summary>
+        public float UltimaSenal => ultimaSenal;
 
         void OnEnable()
         {

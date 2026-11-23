@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Globalization;
 using UnityEngine;
 
 namespace VRET
@@ -47,6 +48,9 @@ namespace VRET
         bool enTransicion;
         bool emergencia;
         bool habiaConsola;
+        // Prueba de desconexión (sección 3.4.2): tras perder la consola, se anota cuándo queda detenido el paciente.
+        bool esperandoDetencion;
+        float ultimaSenalAlPerder;
         int felicitaciones;
         bool felicitacionAutomatica, felicitadoEnEntorno;
         int paradaVista = -1;
@@ -193,8 +197,25 @@ namespace VRET
         void Update()
         {
             bool hayConsola = servidor.ConsolaConectada;
-            if (habiaConsola && !hayConsola && recorrido != null) recorrido.FrenarEn(SegundosFrenadoSinConsola);
+            if (habiaConsola && !hayConsola)
+            {
+                ultimaSenalAlPerder = servidor.UltimaSenal;
+                Debug.Log("[VRET] Pérdida de consola detectada " + Segundos(Time.unscaledTime - ultimaSenalAlPerder)
+                          + " s después de la última recepción");
+                if (recorrido != null)
+                {
+                    recorrido.FrenarEn(SegundosFrenadoSinConsola);
+                    esperandoDetencion = true;
+                }
+            }
+            if (hayConsola) esperandoDetencion = false;
             habiaConsola = hayConsola;
+            if (esperandoDetencion && Mathf.Abs(recorrido.Velocidad) < 0.001f)
+            {
+                esperandoDetencion = false;
+                Debug.Log("[VRET] Paciente detenido " + Segundos(Time.unscaledTime - ultimaSenalAlPerder)
+                          + " s después de la última recepción");
+            }
 
             if (!enTransicion) AplicarPedidos(instantaneo: false);
             ambiente.volume = Mathf.MoveTowards(ambiente.volume, enTransicion ? 0f : volumenAmbiente, 2f * Time.unscaledDeltaTime);
@@ -217,6 +238,8 @@ namespace VRET
                 servidor.Enviar(estado);
             }
         }
+
+        static string Segundos(float s) => s.ToString("0.000", CultureInfo.InvariantCulture);
 
         static Transform BuscarAncla(string nombre)
         {
