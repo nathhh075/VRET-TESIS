@@ -31,6 +31,13 @@ namespace VRET
             public Transform hombro, codo, mano;   // huesos Arm, ForeArm, Hand
             public float lado, largoBrazo, largoAntebrazo;
             public Quaternion manoDesdeMarco;      // giro de la mano respecto a su marco dedos-palma, en reposo
+            public Quaternion manoEnAntebrazo;     // giro de la mano respecto al antebrazo, en reposo
+            public Vector3 ejeAntebrazo;           // dirección codo-muñeca en el espacio local del antebrazo
+            public Vector3 dobleCodo;              // hacia dónde se dobló el codo en el fotograma anterior (0 = sin historia)
+            public Pose ultimoMando;               // última pose rastreada del mando
+            public float sinMando = 99f;           // segundos desde que se perdió el mando
+            public float peso;                     // 0 = brazo colgando, 1 = mano en el mando (transición suave)
+            public Vector3 haciaMuneca;            // última dirección hombro-muñeca válida
         }
 
         class Pierna
@@ -136,6 +143,8 @@ namespace VRET
                 // En la pose de reposo de este personaje las palmas miran hacia adelante.
                 var marco = Quaternion.LookRotation((b.mano.position - b.codo.position).normalized, frente);
                 b.manoDesdeMarco = Quaternion.Inverse(marco) * b.mano.rotation;
+                b.manoEnAntebrazo = Quaternion.Inverse(b.codo.rotation) * b.mano.rotation;
+                b.ejeAntebrazo = b.codo.InverseTransformDirection(b.mano.position - b.codo.position).normalized;
             }
             foreach (var p in new[] { piernaI, piernaD })
             {
@@ -183,7 +192,9 @@ namespace VRET
 
             // Escala: la mayor altura de ojos vista (de pie), dentro de lo razonable.
             float ojos = cabeza.posicion.y - suelo;
-            if (ojos > 0.9f && ojos < 2.2f) ojosMax = Mathf.Max(ojosMax, ojos);
+            // Sube despacio: un salto de un fotograma (recentrado, carga) no debe agrandar el cuerpo de golpe.
+            if (ojos > 0.9f && ojos < 2.2f)
+                ojosMax = ojosMax <= 0f ? ojos : ojos > ojosMax ? ojosMax + (ojos - ojosMax) * (1f - Mathf.Exp(-3f * dt)) : ojosMax;
             escala = Mathf.Clamp((ojosMax > 0f ? ojosMax : 1.58f) / ojosModelo, 0.05f, 50f);
             transform.localScale = Vector3.one * escala;
             foreach (var (hueso, reposo) in huesos) hueso.localRotation = reposo;
@@ -208,8 +219,8 @@ namespace VRET
             caderaAnterior = caderaApoyo;
             fase += dt * Mathf.Lerp(0f, 6f, Mathf.Clamp01(rapidez / 1f));
 
-            ColocarBrazo(brazoI, manoIzq, cuerpo);
-            ColocarBrazo(brazoD, manoDer, cuerpo);
+            ColocarBrazo(brazoI, manoIzq, cuerpo, dt);
+            ColocarBrazo(brazoD, manoDer, cuerpo, dt);
 
             if (vehiculo != espacioApoyo || !iniciado) { espacioApoyo = vehiculo; Plantar(cuerpo, suelo, vehiculo); }
             ColocarPierna(piernaI, piernaD, cuerpo, suelo, vehiculo, colgando, rapidez, dt);
@@ -217,36 +228,80 @@ namespace VRET
             iniciado = true;
         }
 
-        void ColocarBrazo(Brazo b, Pose mando, Quaternion cuerpo)
+        // Un mando que se pierde menos de esto (oclusión breve) conserva su última pose; después el brazo baja.
+        const float MandoPerdidoTolerado = 0.35f, TransicionBrazo = 0.25f;
+
+        void ColocarBrazo(Brazo b, Pose mando, Quaternion cuerpo, float dt)
         {
             Vector3 hombro = b.hombro.position;
             float s = Talla, brazo = b.largoBrazo * escala, antebrazo = b.largoAntebrazo * escala;
-            Vector3 muneca;
-            if (mando.valida)
-                muneca = mando.posicion - mando.rotacion * Vector3.forward * 0.07f;   // la muñeca queda un poco detrás del mando
+
+            if (mando.valida) { b.ultimoMando = mando; b.sinMando = 0f; }
+            else { b.sinMando += dt; if (b.sinMando < MandoPerdidoTolerado) mando = b.ultimoMando; }
+            b.peso = iniciado ? Mathf.MoveTowards(b.peso, mando.valida ? 1f : 0f, dt / TransicionBrazo) : mando.valida ? 1f : 0f;
+
+            // Sin mando, el brazo cuelga y se balancea al caminar.
+            float vaiven = Mathf.Sin(fase + (b.lado > 0f ? 0f : Mathf.PI)) * 0.12f;
+            Vector3 colgando = hombro + cuerpo * new Vector3(b.lado * 0.03f * s, -(brazo + antebrazo) * 0.97f, (0.04f + vaiven) * s);
+            Vector3 enMando = b.ultimoMando.posicion - b.ultimoMando.rotacion * Vector3.forward * 0.07f;   // la muñeca, un poco detrás del mando
+            float k = Mathf.SmoothStep(0f, 1f, b.peso);
+            Vector3 muneca = b.sinMando > 90f ? colgando : Vector3.Lerp(colgando, enMando, k);
+            // Una muñeca pegada al hombro es imposible (mando mal rastreado): la dirección del brazo se volvería
+            // inestable y el codo daría vueltas. Se mantiene a una distancia mínima, en la última dirección.
+            Vector3 aMuneca = muneca - hombro;
+            float minimo = 0.18f * s;
+            if (aMuneca.magnitude < minimo)
+                muneca = hombro + (b.haciaMuneca.sqrMagnitude > 0f ? b.haciaMuneca : cuerpo * Vector3.down) * minimo;
             else
-            {
-                // Sin mando, el brazo cuelga y se balancea al caminar.
-                float vaiven = Mathf.Sin(fase + (b.lado > 0f ? 0f : Mathf.PI)) * 0.12f;
-                muneca = hombro + cuerpo * new Vector3(b.lado * 0.03f * s, -(brazo + antebrazo) * 0.97f, (0.04f + vaiven) * s);
-            }
+                b.haciaMuneca = aMuneca.normalized;
+
             // Si el mando queda más lejos de lo que alcanza el brazo del personaje, el brazo entero se alarga un
             // poco (la ropa con él) y la mano conserva su tamaño: importa más que la mano esté en el mando.
-            float alargar = mando.valida ? Mathf.Clamp(Vector3.Distance(hombro, muneca) / ((brazo + antebrazo) * 0.98f), 1f, 1.35f) : 1f;
+            float alargar = Mathf.Lerp(1f, Mathf.Clamp(Vector3.Distance(hombro, muneca) / ((brazo + antebrazo) * 0.98f), 1f, 1.35f), k);
             b.hombro.localScale = Vector3.one * alargar;
             b.mano.localScale = Vector3.one / alargar;
             brazo *= alargar;
             antebrazo *= alargar;
-            Vector3 polo = cuerpo * new Vector3(b.lado * 0.4f, -0.3f, -1f);   // el codo va hacia atrás y afuera
-            Vector3 codo = DosHuesos(hombro, muneca, brazo, antebrazo, polo);
+
+            // El codo se dobla hacia afuera, abajo y un poco atrás: así no entra en el pecho al cruzar los brazos,
+            // y se recuerda hacia dónde se dobló para que no se dé la vuelta de un fotograma a otro.
+            Vector3 polo = cuerpo * new Vector3(b.lado * 0.85f, -0.5f, -0.3f);
+            Vector3 codo = DosHuesos(hombro, muneca, brazo, antebrazo, polo, ref b.dobleCodo, 7f * dt);
             Apuntar(b.hombro, b.codo, codo);
             Apuntar(b.codo, b.mano, muneca);
-            if (mando.valida)
+            if (k > 0f)
             {
                 // Los dedos hacia el frente del mando y la palma hacia el otro mando.
-                var marco = Quaternion.LookRotation(mando.rotacion * Vector3.forward, mando.rotacion * Vector3.right * -b.lado);
-                b.mano.rotation = marco * b.manoDesdeMarco;
+                var marco = Quaternion.LookRotation(b.ultimoMando.rotacion * Vector3.forward, b.ultimoMando.rotacion * Vector3.right * -b.lado);
+                Quaternion objetivo = Quaternion.Slerp(b.mano.rotation, marco * b.manoDesdeMarco, k);
+                RepartirGiro(b, objetivo);
             }
+        }
+
+        /// <summary>
+        /// Pone la mano en 'objetivo' y pasa la mitad de su giro alrededor del antebrazo al propio antebrazo, como
+        /// hacen el radio y el cúbito: así la manga no se retuerce en la muñeca. El resto del giro se limita a lo
+        /// que permite una muñeca (±80°).
+        /// </summary>
+        static void RepartirGiro(Brazo b, Quaternion objetivo)
+        {
+            Quaternion relativo = Quaternion.Inverse(b.codo.rotation) * objetivo * Quaternion.Inverse(b.manoEnAntebrazo);
+            float giro = Torsion(relativo, b.ejeAntebrazo);
+            b.codo.rotation = b.codo.rotation * Quaternion.AngleAxis(giro * 0.5f, b.ejeAntebrazo);
+            // Lo que aún sobra tras el reparto, limitado; el resto del giro de la mano (flexión) se respeta.
+            Quaternion resto = Quaternion.Inverse(b.codo.rotation) * objetivo * Quaternion.Inverse(b.manoEnAntebrazo);
+            float sobra = Torsion(resto, b.ejeAntebrazo);
+            float limite = Mathf.Clamp(sobra, -80f, 80f);
+            b.mano.rotation = b.codo.rotation * Quaternion.AngleAxis(limite - sobra, b.ejeAntebrazo) * resto * b.manoEnAntebrazo;
+        }
+
+        /// <summary>Ángulo (grados, de -180 a 180) del giro de 'q' alrededor de 'eje' (descomposición giro-torsión).</summary>
+        public static float Torsion(Quaternion q, Vector3 eje)
+        {
+            Vector3 v = new Vector3(q.x, q.y, q.z);
+            float p = Vector3.Dot(v, eje);
+            float angulo = 2f * Mathf.Atan2(p, q.w) * Mathf.Rad2Deg;
+            return Mathf.DeltaAngle(0f, angulo);
         }
 
         void Plantar(Quaternion cuerpo, float suelo, Transform vehiculo)
@@ -342,6 +397,30 @@ namespace VRET
             Vector3 perpendicular = Vector3.ProjectOnPlane(polo, dir);
             if (perpendicular.sqrMagnitude < 1e-6f) perpendicular = Vector3.ProjectOnPlane(Vector3.forward, dir);
             return raiz + dir * x + perpendicular.normalized * h;
+        }
+
+        /// <summary>
+        /// Igual, pero la dirección en que se dobla la articulación gira como mucho 'maxRadianes' por llamada desde
+        /// la anterior ('previo', que se actualiza): cuando el objetivo cruza la línea del polo, el codo pasa al otro
+        /// lado de forma continua en vez de saltar.
+        /// </summary>
+        public static Vector3 DosHuesos(Vector3 raiz, Vector3 objetivo, float a, float b, Vector3 polo, ref Vector3 previo, float maxRadianes)
+        {
+            Vector3 d = objetivo - raiz;
+            float largo = Mathf.Clamp(d.magnitude, 1e-3f, a + b - 1e-3f);
+            Vector3 dir = d.sqrMagnitude > 1e-8f ? d.normalized : Vector3.down;
+            float x = (a * a - b * b + largo * largo) / (2f * largo);
+            float h = Mathf.Sqrt(Mathf.Max(0f, a * a - x * x));
+            Vector3 deseada = Vector3.ProjectOnPlane(polo, dir);
+            if (deseada.sqrMagnitude < 1e-6f) deseada = Vector3.ProjectOnPlane(Vector3.forward, dir);
+            deseada.Normalize();
+            Vector3 anterior = Vector3.ProjectOnPlane(previo, dir);
+            Vector3 doblez = anterior.sqrMagnitude > 1e-6f
+                ? Vector3.ProjectOnPlane(Vector3.RotateTowards(anterior.normalized, deseada, maxRadianes, 0f), dir).normalized
+                : deseada;
+            if (doblez.sqrMagnitude < 1e-6f) doblez = deseada;
+            previo = doblez;
+            return raiz + dir * x + doblez * h;
         }
     }
 }

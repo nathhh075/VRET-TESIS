@@ -109,7 +109,6 @@ namespace VRET
         public float hz;                    // fotogramas por segundo reales del visor
         public float tiempo;                // reloj del visor al enviar, en s; la consola interpola con él
         public int felicitaciones;          // felicitaciones mostradas al paciente desde que arrancó el visor
-        public bool felicitacionAutomatica; // la última fue automática, al llegar a la última parada
         // Avatar del paciente: manos (mandos) y piso bajo sus pies, en coordenadas del mundo.
         public Vector3 manoIzquierdaPosicion, manoDerechaPosicion;
         public Quaternion manoIzquierdaRotacion, manoDerechaRotacion;

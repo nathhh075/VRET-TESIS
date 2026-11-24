@@ -468,9 +468,7 @@ namespace VRET
                 ultimaParadaVista = estado.ultimaParada;
             }
             if (felicitacionesVistas >= 0 && estado.felicitaciones > felicitacionesVistas)
-                Anotar(RegistroSesion.TipoRefuerzo, estado.felicitacionAutomatica && Cargador.Ruta != null && estado.ultimaParada >= 0
-                    ? "Felicitación automática al llegar a " + Cargador.Ruta.NombreParada(estado.ultimaParada)
-                    : "Felicitación al paciente");
+                Anotar(RegistroSesion.TipoRefuerzo, "Felicitación al paciente");
             felicitacionesVistas = estado.felicitaciones;
 
             if (estado.emergencia != emergenciaVista)

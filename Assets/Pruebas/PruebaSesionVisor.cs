@@ -120,17 +120,16 @@ public class PruebaSesionVisor
                                        real.UltimoEstado.entorno == CatalogoEntornos.ZonaCalma && !real.UltimoEstado.cargando,
                 20f, "emergencia a la zona de calma");
 
-            // Refuerzo: a pedido del terapeuta y, una vez por entorno, al llegar a la última parada.
+            // Refuerzo: solo cuando el terapeuta lo pide; llegar a la última parada no felicita.
             int antes = real.UltimoEstado.felicitaciones;
             real.Enviar(new Comando(Accion.Felicitar));
-            yield return Esperar(() => real.UltimoEstado.felicitaciones == antes + 1 && !real.UltimoEstado.felicitacionAutomatica,
-                5f, "felicitación pedida por el terapeuta");
+            yield return Esperar(() => real.UltimoEstado.felicitaciones == antes + 1, 5f, "felicitación pedida por el terapeuta");
             real.Enviar(new Comando(Accion.CargarEntorno) { texto = CatalogoEntornos.Edificio });
             yield return Esperar(() => real.UltimoEstado.entorno == CatalogoEntornos.Edificio && !real.UltimoEstado.cargando, 30f, "cargar el edificio");
             real.Enviar(new Comando(Accion.Velocidad) { valor = 3f });
             real.Enviar(new Comando(Accion.IrAParada) { indice = 2 });
-            yield return Esperar(() => real.UltimoEstado.ultimaParada == 2 && real.UltimoEstado.felicitaciones == antes + 2 &&
-                                       real.UltimoEstado.felicitacionAutomatica, 30f, "felicitación automática en la última parada");
+            yield return Esperar(() => real.UltimoEstado.ultimaParada == 2, 30f, "llegar a la última parada");
+            Assert.AreEqual(antes + 1, real.UltimoEstado.felicitaciones, "Llegar a la última parada no felicita: solo el terapeuta");
         }
         finally
         {

@@ -52,8 +52,6 @@ namespace VRET
         bool esperandoDetencion;
         float ultimaSenalAlPerder;
         int felicitaciones;
-        bool felicitacionAutomatica, felicitadoEnEntorno;
-        int paradaVista = -1;
         float proximoEstado;
         float duracionFotograma = 1f / 72f;
         readonly EstadoVisor estado = new EstadoVisor();
@@ -126,7 +124,7 @@ namespace VRET
                 case Accion.Barandas: barandasPedidas = comando.activo; break;
                 case Accion.Transparencia: transparenciaPedida = comando.valor; break;
                 case Accion.Emergencia: ActivarEmergencia(); break;
-                case Accion.Felicitar: Felicitar(automatica: false); break;
+                case Accion.Felicitar: Felicitar(); break;
                 default: EjecutarRecorrido(comando); break;
             }
         }
@@ -148,10 +146,10 @@ namespace VRET
             }
         }
 
-        void Felicitar(bool automatica)
+        // Solo el terapeuta felicita, cuando lo decide (no hay felicitación automática).
+        void Felicitar()
         {
             felicitaciones++;
-            felicitacionAutomatica = automatica;
             if (felicitacion != null) felicitacion.Mostrar();
         }
 
@@ -202,8 +200,6 @@ namespace VRET
                 ambiente.Play();
             }
 
-            felicitadoEnEntorno = false;
-            paradaVista = -1;
             var ruta = cargador.Ruta;
             if (recorrido == null || ruta == null || ruta.Trayectoria == null) return;
             recorrido.CambiarTrayectoria(ruta.Trayectoria, ruta.ParadasMetros());
@@ -242,7 +238,6 @@ namespace VRET
                 ruta.UbicarVehiculo(recorrido.DistanciaMetros);
                 if (ruta.AlturaPorRecorrido && cargador.Parametros != null)
                     cargador.Parametros.FijarAltura(ruta.AlturaEn(recorrido.DistanciaMetros));
-                FelicitarAlLlegar(ruta);
             }
 
             duracionFotograma = Mathf.Lerp(duracionFotograma, Time.unscaledDeltaTime, 0.05f);
@@ -280,18 +275,6 @@ namespace VRET
         static AvatarPaciente.Pose Mano(Transform ancla, OVRInput.Controller mando) =>
             new AvatarPaciente.Pose(ancla != null ? ancla.position : Vector3.zero, ancla != null ? ancla.rotation : Quaternion.identity,
                 ancla != null && OVRInput.GetControllerPositionTracked(mando));
-
-        /// <summary>Una felicitación automática por entorno, cuando el paciente llega a la última parada del recorrido.</summary>
-        void FelicitarAlLlegar(RutaEntorno ruta)
-        {
-            int parada = recorrido.UltimaParada;
-            if (parada == paradaVista) return;
-            paradaVista = parada;
-            if (felicitadoEnEntorno || enTransicion || emergencia || cargador.EscenaActual == CatalogoEntornos.ZonaCalma) return;
-            if (ruta.CantidadParadas < 2 || parada != ruta.CantidadParadas - 1) return;
-            felicitadoEnEntorno = true;
-            Felicitar(automatica: true);
-        }
 
         void AplicarPedidos(bool instantaneo)
         {
@@ -332,7 +315,6 @@ namespace VRET
             estado.cargando = enTransicion;
             estado.tiempo = Time.realtimeSinceStartup;
             estado.felicitaciones = felicitaciones;
-            estado.felicitacionAutomatica = felicitacionAutomatica;
             estado.emergencia = emergencia;
 
             if (cabeza != null)
